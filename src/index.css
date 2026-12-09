@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+:root {
+  --bg-app: oklch(97.2% 0.005 245);
+  --bg-panel: oklch(99% 0.003 245);
+  --bg-canvas: oklch(98.2% 0.004 245);
+  --bg-subtle: oklch(94.8% 0.006 245);
+  --ink-primary: oklch(18% 0.02 250);
+  --ink-muted: oklch(48% 0.015 250);
+  --hairline: oklch(86% 0.01 245);
+  --hairline-strong: oklch(76% 0.014 245);
+
+  --phys-blue: oklch(48% 0.19 260);
+  --phys-red: oklch(54% 0.20 27);
+  --phys-green: oklch(49% 0.14 152);
+  --phys-amber: oklch(62% 0.16 65);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100dvh;
+    width: 100vw;
+    overflow: hidden;
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg-app);
+    color: var(--ink-primary);
+    font-family: "Be Vietnam Pro", system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button,
+  input {
+    font-family: inherit;
+  }
+
+  button:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--phys-blue);
+    outline-offset: 1px;
+  }
+}
+
+.font-mono-tabular {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Swiss scientific range slider: matte flat track, crisp hairline thumb */
+input[type="range"].sci-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+}
+
+input[type="range"].sci-slider::-webkit-slider-runnable-track {
+  height: 2px;
+  background-color: var(--hairline-strong);
+  border-radius: 1px;
+}
+
+input[type="range"].sci-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  margin-top: -5px;
+  background-color: var(--bg-panel);
+  border: 2px solid var(--ink-primary);
+  border-radius: 2px;
+  transition: border-color 120ms ease, background-color 120ms ease, transform 120ms ease;
+}
+
+input[type="range"].sci-slider:hover::-webkit-slider-thumb {
+  border-color: var(--phys-blue);
+  background-color: var(--phys-blue);
+}
+
+input[type="range"].sci-slider:active::-webkit-slider-thumb {
+  transform: scale(1.1);
+}
+
+input[type="range"].sci-slider::-moz-range-track {
+  height: 2px;
+  background-color: var(--hairline-strong);
+  border-radius: 1px;
+}
+
+input[type="range"].sci-slider::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  background-color: var(--bg-panel);
+  border: 2px solid var(--ink-primary);
+  border-radius: 2px;
+  box-sizing: border-box;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+input[type="range"].sci-slider:hover::-moz-range-thumb {
+  border-color: var(--phys-blue);
+  background-color: var(--phys-blue);
+}

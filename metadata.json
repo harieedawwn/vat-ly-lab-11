@@ -1,0 +1,8 @@
+{
+  "name": "Vật lí 11",
+  "description": "Phòng thí nghiệm mô phỏng trực quan Vật lí 11 phục vụ trình chiếu trên lớp và khám phá tương tác.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
