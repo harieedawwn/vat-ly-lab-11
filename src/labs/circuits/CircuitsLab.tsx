@@ -5,16 +5,23 @@ import { ControlPanel } from '../../components/ControlPanel';
 import { PlaybackBar } from '../../components/PlaybackBar';
 import { Slider } from '../../components/Slider';
 import { Toggle } from '../../components/Toggle';
+import { ZoomControls } from '../../components/ZoomControls';
+import { useTheme } from '../../contexts/ThemeContext';
 import { usePhysicsCanvas } from '../../hooks/usePhysicsCanvas';
+
+const CIRCUITS_SPEED_PRESETS = [0.25, 0.5, 1];
 import {
   BATTERY_PRESETS,
   computeNtcCarrierPairCount,
+  computePtcBarrierStrength,
   createInitialLatticeState,
+  createInitialPtcLatticeState,
   createInitialSemiconductorLatticeState,
   evaluateBatteryCircuit,
   evaluateComponent,
   sampleNoisyMeasurement,
   stepLatticeState,
+  stepPtcLatticeState,
   stepSemiconductorLatticeState,
   type BatteryCircuitParams,
   type BatteryPresetId,
@@ -38,6 +45,7 @@ interface CircuitsLabProps {
 const MAX_LOG_ROWS = 5;
 
 export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
+  const { isDark } = useTheme();
   const [subMode, setSubMode] = useState<CircuitsSubMode>('battery');
 
   // Mode 1: Battery (E, r) Measurement
@@ -72,6 +80,7 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
   const switchProgressRef = useRef(1);
   const latticeRef = useRef(createInitialLatticeState());
   const semiconductorLatticeRef = useRef(createInitialSemiconductorLatticeState(25));
+  const ptcLatticeRef = useRef(createInitialPtcLatticeState(25));
   const canvasSizeRef = useRef<CanvasSize>({ width: 0, height: 0, dpr: 1 });
 
   const batteryParams: BatteryCircuitParams = {
@@ -83,6 +92,7 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
   };
 
   const stateRef = useRef({
+    isDark,
     subMode,
     batteryPreset,
     batteryParams,
@@ -100,6 +110,7 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
   });
 
   stateRef.current = {
+    isDark,
     subMode,
     batteryPreset,
     batteryParams,
@@ -139,6 +150,13 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
             s.sourceVoltageV,
             s.ntcTempC
           );
+        } else if (s.componentKind === 'ptc') {
+          stepPtcLatticeState(
+            ptcLatticeRef.current,
+            dt,
+            s.sourceVoltageV,
+            s.ntcTempC
+          );
         } else {
           stepLatticeState(latticeRef.current, dt, ev.currentA, ev.latticeAgitation);
         }
@@ -165,11 +183,13 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
         recordedPoints: s.recordedPoints,
         maxRecordedPoints: MAX_LOG_ROWS,
         showOlsFit: s.showOlsFit,
+        isDark: s.isDark,
       });
     } else {
       semiconductorLatticeRef.current.activePairs = computeNtcCarrierPairCount(
         s.ntcTempC
       );
+      ptcLatticeRef.current.barrierStrength = computePtcBarrierStrength(s.ntcTempC);
       renderCharacteristicScene(ctx, size, {
         component: s.componentKind,
         voltageV: s.sourceVoltageV,
@@ -178,6 +198,8 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
         showMicroscopic: s.showMicroscopic,
         lattice: latticeRef.current,
         semiconductorLattice: semiconductorLatticeRef.current,
+        ptcLattice: ptcLatticeRef.current,
+        isDark: s.isDark,
       });
     }
   }, []);
@@ -219,15 +241,17 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
       setNtcTempC(25);
       latticeRef.current = createInitialLatticeState();
       semiconductorLatticeRef.current = createInitialSemiconductorLatticeState(25);
+      ptcLatticeRef.current = createInitialPtcLatticeState(25);
     }
   }, []);
 
-  const { containerRef, canvasRef, playback, requestRender } = usePhysicsCanvas({
+  const { containerRef, canvasRef, playback, camera, clientToWorld, requestRender } = usePhysicsCanvas({
     step,
     render,
     onReset: handleReset,
     onReadoutTick: updateReadoutDom,
     initialPlaying: true,
+    speedPresets: CIRCUITS_SPEED_PRESETS,
   });
 
   // Smoothly pivot the mechanical knife-switch copper blade (~160ms) even if playback is paused
@@ -267,6 +291,7 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
   }, [
     requestRender,
     updateReadoutDom,
+    isDark,
     subMode,
     batteryPreset,
     emfV,
@@ -322,9 +347,7 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
   // Interactive benchtop pointer handlers: click knife switch K OR drag brass rheostat wiper R
   const handleCanvasPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (subMode !== 'battery') return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const { x, y } = clientToWorld(e.clientX, e.clientY);
     const geom = getBatteryLabGeometry(canvasSizeRef.current);
 
     // 1. Check mechanical knife switch K
@@ -347,9 +370,7 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
 
   const handleCanvasPointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
     if (subMode !== 'battery') return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const { x, y } = clientToWorld(e.clientX, e.clientY);
 
     if (isDraggingRheostat) {
       updateRheostatFromCanvasX(x);
@@ -426,7 +447,7 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
           onPointerUp={handleCanvasPointerUp}
           onPointerCancel={handleCanvasPointerUp}
           onPointerLeave={handleCanvasPointerLeave}
-          className={`block w-full h-full ${canvasCursorClass}`}
+          className={`block w-full h-full touch-none ${canvasCursorClass}`}
         />
 
         {/* Top-left compact floating live readout strip */}
@@ -458,6 +479,11 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
               </span>
             </div>
           ))}
+        </div>
+
+        {/* Bottom-left compact camera zoom controls */}
+        <div className="absolute bottom-3.5 left-4 z-10">
+          <ZoomControls camera={camera} />
         </div>
 
         {/* Bottom-center compact floating playback bar */}
@@ -523,7 +549,7 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
                     onClick={() => handleSelectBatteryPreset(item.id)}
                     className={`h-7 px-1 text-[11px] font-medium rounded-[3px] border whitespace-nowrap transition-colors cursor-pointer ${
                       batteryPreset === item.id
-                        ? 'bg-[var(--phys-blue)] text-[var(--bg-panel)] border-[var(--phys-blue)]'
+                        ? 'bg-[var(--phys-blue)] text-white border-[var(--phys-blue)]'
                         : 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border-[var(--hairline-strong)] hover:bg-[var(--bg-subtle)]'
                     }`}
                   >
@@ -610,7 +636,7 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
                 type="button"
                 disabled={currentCircuit.isShortCircuit}
                 onClick={handleRecordMeasurement}
-                className="flex-1 h-8 px-2.5 flex items-center justify-center gap-1.5 text-[12px] font-medium rounded-[3px] bg-[var(--phys-blue)] text-[var(--bg-panel)] hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity cursor-pointer whitespace-nowrap"
+                className="flex-1 h-8 px-2.5 flex items-center justify-center gap-1.5 text-[12px] font-medium rounded-[3px] bg-[var(--phys-blue)] text-white hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity cursor-pointer whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" strokeWidth={2} />
                 <span>Ghi số liệu</span>
@@ -664,22 +690,27 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
               aria-checked={showOlsFit && canFitOls}
               disabled={!canFitOls}
               onClick={() => setShowOlsFit((v) => !v)}
-              className="w-full min-h-8 py-1 flex items-center justify-between gap-2 text-left rounded-[3px] px-1.5 -mx-1.5 hover:bg-[var(--bg-subtle)] disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="w-full h-8 px-2 -mx-2 flex items-center justify-between gap-2 text-left rounded-lg hover:bg-[var(--bg-subtle)] disabled:opacity-45 disabled:cursor-not-allowed transition-all duration-150 active:scale-[0.985] cursor-pointer"
             >
-              <span className="text-[11.5px] font-medium text-[var(--ink-primary)] leading-tight whitespace-nowrap">
+              <span className="text-[12px] font-medium text-[var(--ink-primary)] leading-tight truncate">
                 Vẽ đường khớp & Tính E, r
               </span>
               <span
                 aria-hidden="true"
-                className={`relative w-8 h-[18px] rounded-[2px] border transition-colors shrink-0 ${
+                style={
                   showOlsFit && canFitOls
-                    ? 'bg-[var(--phys-red)] border-[var(--phys-red)]'
-                    : 'bg-[var(--bg-subtle)] border-[var(--hairline-strong)]'
+                    ? { backgroundColor: 'var(--phys-red)', borderColor: 'var(--phys-red)' }
+                    : undefined
+                }
+                className={`relative w-8 h-[18px] shrink-0 rounded-full border transition-colors duration-150 ${
+                  showOlsFit && canFitOls
+                    ? ''
+                    : 'bg-[var(--bg-app)] border-[var(--hairline-strong)]'
                 }`}
               >
                 <span
-                  className={`absolute top-[1px] w-[14px] h-[14px] rounded-[1px] bg-[var(--bg-panel)] transition-transform ${
-                    showOlsFit && canFitOls ? 'translate-x-[15px]' : 'translate-x-[1px]'
+                  className={`absolute top-[2px] left-[2px] w-3 h-3 rounded-full bg-white shadow-xs transition-transform duration-150 ease-[var(--ease-out-expo)] ${
+                    showOlsFit && canFitOls ? 'translate-x-[14px]' : 'translate-x-0'
                   }`}
                 />
               </span>
@@ -692,21 +723,22 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
               <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
                 Linh kiện
               </span>
-              <div className="flex flex-col gap-1">
+              <div className="grid grid-cols-2 gap-1">
                 {(
                   [
-                    { id: 'resistor', label: 'Điện trở thuần' },
+                    { id: 'resistor', label: 'Điện trở' },
                     { id: 'bulb', label: 'Đèn sợi đốt' },
-                    { id: 'ntc', label: 'Nhiệt điện trở NTC' },
+                    { id: 'ntc', label: 'NTC' },
+                    { id: 'ptc', label: 'PTC' },
                   ] as const
                 ).map((comp) => (
                   <button
                     key={comp.id}
                     type="button"
                     onClick={() => setComponentKind(comp.id)}
-                    className={`h-7 px-2.5 text-left text-[11.5px] font-medium rounded-[3px] border transition-colors cursor-pointer ${
+                    className={`h-7 px-2 text-center text-[11.5px] font-medium rounded-[3px] border whitespace-nowrap transition-colors cursor-pointer ${
                       componentKind === comp.id
-                        ? 'bg-[var(--phys-blue)] text-[var(--bg-panel)] border-[var(--phys-blue)]'
+                        ? 'bg-[var(--phys-blue)] text-white border-[var(--phys-blue)]'
                         : 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border-[var(--hairline-strong)] hover:bg-[var(--bg-subtle)]'
                     }`}
                   >
@@ -728,7 +760,7 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
                 onChange={setSourceVoltageV}
               />
 
-              {componentKind === 'ntc' && (
+              {(componentKind === 'ntc' || componentKind === 'ptc') && (
                 <Slider
                   label="Nhiệt độ t"
                   value={ntcTempC}

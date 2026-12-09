@@ -7,10 +7,13 @@ import {
   type TravelingWaveParams,
 } from '../../physics/waves.physics';
 import {
+  clearCleanStage,
   drawHaloLabel,
   drawMetalCasing,
   drawMetallicSpring,
   drawSphere,
+  getCanvasTheme,
+  isCanvasDarkMode,
   PALETTE,
   strokeShadedTube,
 } from '../../render/materials';
@@ -21,12 +24,14 @@ export interface TransverseRenderOptions {
   showTrajectory: boolean;
   showWavelength: boolean;
   showVelocityArrows: boolean;
+  isDark?: boolean;
 }
 
 export interface LongitudinalRenderOptions {
   showAirLayer: boolean;
   showZones: boolean;
   isPaused: boolean;
+  isDark?: boolean;
 }
 
 const FONT_MONO = '"JetBrains Mono", ui-monospace, monospace';
@@ -34,38 +39,10 @@ const FONT_MONO = '"JetBrains Mono", ui-monospace, monospace';
 export function drawWavesGrid(
   ctx: CanvasRenderingContext2D,
   w: number,
-  h: number
+  h: number,
+  isDark: boolean = isCanvasDarkMode()
 ): void {
-  ctx.fillStyle = PALETTE.paper;
-  ctx.fillRect(0, 0, w, h);
-
-  const minor = 24;
-  ctx.beginPath();
-  for (let x = minor; x < w; x += minor) {
-    ctx.moveTo(x + 0.5, 0);
-    ctx.lineTo(x + 0.5, h);
-  }
-  for (let y = minor; y < h; y += minor) {
-    ctx.moveTo(0, y + 0.5);
-    ctx.lineTo(w, y + 0.5);
-  }
-  ctx.strokeStyle = '#e7eff6';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  const major = 120;
-  ctx.beginPath();
-  for (let x = major; x < w; x += major) {
-    ctx.moveTo(x + 0.5, 0);
-    ctx.lineTo(x + 0.5, h);
-  }
-  for (let y = major; y < h; y += major) {
-    ctx.moveTo(0, y + 0.5);
-    ctx.lineTo(w, y + 0.5);
-  }
-  ctx.strokeStyle = '#dbe6f0';
-  ctx.lineWidth = 1;
-  ctx.stroke();
+  clearCleanStage(ctx, w, h, isDark);
 }
 
 export function drawVelocityArrow(
@@ -114,14 +91,16 @@ function drawWavelengthBracket(
   x1: number,
   y: number,
   x2: number,
-  label: string
+  label: string,
+  color: string,
+  halo: string
 ): void {
   if (x2 - x1 < 26) return;
   const head = 7;
 
   ctx.save();
-  ctx.strokeStyle = PALETTE.green;
-  ctx.fillStyle = PALETTE.green;
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
   ctx.lineWidth = 1.7;
 
   ctx.beginPath();
@@ -146,7 +125,8 @@ function drawWavelengthBracket(
 
   drawHaloLabel(ctx, label, (x1 + x2) / 2, y - 13, {
     size: 11.5,
-    color: PALETTE.green,
+    color,
+    halo,
     mono: true,
   });
 }
@@ -285,7 +265,9 @@ export function renderTransverseScene(
   options: TransverseRenderOptions
 ): void {
   const { width, height } = size;
-  drawWavesGrid(ctx, width, height);
+  const isDark = options.isDark ?? isCanvasDarkMode();
+  const theme = getCanvasTheme(isDark);
+  drawWavesGrid(ctx, width, height, isDark);
 
   const stageTop = 76;
   const stageBottom = height - 74;
@@ -330,8 +312,8 @@ export function renderTransverseScene(
   // Horizontal distance ruler along bottom
   const rulerY = centerY + maxAmpPx + 30;
   ctx.save();
-  ctx.strokeStyle = '#94a3b8';
-  ctx.fillStyle = PALETTE.muted;
+  ctx.strokeStyle = theme.axis;
+  ctx.fillStyle = theme.muted;
   ctx.lineWidth = 1;
   ctx.font = `400 10.5px ${FONT_MONO}`;
   ctx.textAlign = 'center';
@@ -352,10 +334,11 @@ export function renderTransverseScene(
 
   // Wave propagation direction indicator (top-right)
   const dirY = centerY - maxAmpPx - 28;
-  drawVelocityArrow(ctx, rightX - 66, dirY, rightX - 12, dirY, PALETTE.muted, 1.7);
+  drawVelocityArrow(ctx, rightX - 66, dirY, rightX - 12, dirY, theme.muted, 1.7);
   drawHaloLabel(ctx, 'Chiều truyền sóng', rightX - 74, dirY, {
     size: 11,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
+    halo: theme.halo,
     align: 'right',
   });
   ctx.restore();
@@ -504,7 +487,8 @@ export function renderTransverseScene(
   // Clean halo label beneath tracked red bead
   drawHaloLabel(ctx, 'Phần tử theo dõi', xToPx(trackedXCm), centerY + maxAmpPx + 14, {
     size: 11,
-    color: PALETTE.red,
+    color: theme.red,
+    halo: theme.halo,
   });
 
   // Optional wavelength λ dimension bracket spanning two adjacent crests
@@ -524,7 +508,7 @@ export function renderTransverseScene(
         const bracketY = centerY - maxAmpPx - 14;
 
         ctx.save();
-        ctx.strokeStyle = PALETTE.green;
+        ctx.strokeStyle = theme.green;
         ctx.lineWidth = 1.2;
         ctx.setLineDash([3, 3]);
         ctx.beginPath();
@@ -536,7 +520,15 @@ export function renderTransverseScene(
         ctx.setLineDash([]);
         ctx.restore();
 
-        drawWavelengthBracket(ctx, x1, bracketY, x2, `λ = ${lambda.toFixed(1)} cm`);
+        drawWavelengthBracket(
+          ctx,
+          x1,
+          bracketY,
+          x2,
+          `λ = ${lambda.toFixed(1)} cm`,
+          theme.green,
+          theme.halo
+        );
       }
     }
   }
@@ -656,7 +648,9 @@ export function renderLongitudinalScene(
   options: LongitudinalRenderOptions
 ): void {
   const { width, height } = size;
-  drawWavesGrid(ctx, width, height);
+  const isDark = options.isDark ?? isCanvasDarkMode();
+  const theme = getCanvasTheme(isDark);
+  drawWavesGrid(ctx, width, height, isDark);
 
   const stageTop = 82;
   const stageBottom = height - 76;
@@ -701,14 +695,22 @@ export function renderLongitudinalScene(
       ctx.lineTo(px, bandBottom);
       ctx.stroke();
       ctx.setLineDash([]);
-      drawHaloLabel(ctx, 'Nén', px, bandTop - 10, { size: 11.5, color: PALETTE.red });
+      drawHaloLabel(ctx, 'Nén', px, bandTop - 10, {
+        size: 11.5,
+        color: theme.red,
+        halo: theme.halo,
+      });
     }
 
     for (const rxCm of zones.rarefactionsCm) {
       const px = xToPx(rxCm);
-      ctx.fillStyle = 'rgba(28, 126, 214, 0.07)';
+      ctx.fillStyle = isDark
+        ? 'rgba(96, 165, 250, 0.11)'
+        : 'rgba(28, 126, 214, 0.07)';
       ctx.fillRect(px - bandHalfW, bandTop, bandHalfW * 2, bandBottom - bandTop);
-      ctx.strokeStyle = 'rgba(28, 126, 214, 0.28)';
+      ctx.strokeStyle = isDark
+        ? 'rgba(96, 165, 250, 0.36)'
+        : 'rgba(28, 126, 214, 0.28)';
       ctx.lineWidth = 1;
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
@@ -716,14 +718,18 @@ export function renderLongitudinalScene(
       ctx.lineTo(px, bandBottom);
       ctx.stroke();
       ctx.setLineDash([]);
-      drawHaloLabel(ctx, 'Dãn', px, bandTop - 10, { size: 11.5, color: PALETTE.blue });
+      drawHaloLabel(ctx, 'Dãn', px, bandTop - 10, {
+        size: 11.5,
+        color: theme.blue,
+        halo: theme.halo,
+      });
     }
     ctx.restore();
   }
 
   // Horizontal brushed guide rail below spring-bead chain
   ctx.save();
-  ctx.strokeStyle = '#cbd6e2';
+  ctx.strokeStyle = theme.border;
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.moveTo(leftX - 20, chainY + 26);
@@ -831,8 +837,8 @@ export function renderLongitudinalScene(
   if (options.showAirLayer) {
     ctx.save();
     // Recessed glass/acrylic chamber casing
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-    ctx.strokeStyle = '#94a3b8';
+    ctx.fillStyle = isDark ? 'rgba(25, 30, 41, 0.88)' : 'rgba(255, 255, 255, 0.82)';
+    ctx.strokeStyle = theme.border;
     ctx.lineWidth = 1.3;
     ctx.beginPath();
     ctx.roundRect(leftX - 8, airTop, spanPx + 14, airHeight, 5);
@@ -847,6 +853,7 @@ export function renderLongitudinalScene(
     const cols = 34;
     const rows = 5;
     const trackedAirCol = Math.round((cols * trackedIdx) / numBeads);
+    const airDotColor = isDark ? '#94a3b8' : '#475569';
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c <= cols; c++) {
@@ -875,7 +882,7 @@ export function renderLongitudinalScene(
           ctx.setLineDash([]);
           drawSphere(ctx, PALETTE.red, 5.2, px, py);
         } else {
-          drawSphere(ctx, '#475569', 2.8, px, py);
+          drawSphere(ctx, airDotColor, 2.8, px, py);
         }
       }
     }
@@ -883,12 +890,14 @@ export function renderLongitudinalScene(
 
     drawHaloLabel(ctx, 'Lò xo & Bi kim loại', leftX + 2, chainY - 34, {
       size: 11,
-      color: PALETTE.inkSoft,
+      color: theme.inkSoft,
+      halo: theme.halo,
       align: 'left',
     });
     drawHaloLabel(ctx, 'Hạt không khí', leftX - 4, airTop - 11, {
       size: 11,
-      color: PALETTE.inkSoft,
+      color: theme.inkSoft,
+      halo: theme.halo,
       align: 'left',
     });
   }

@@ -2,11 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   analyzeStandingWave,
+  computeStandingBlurFactor,
   evaluateLongitudinalParticle,
   evaluateStandingWave,
   evaluateTransverseWave,
   findFirstCrestCm,
   findLongitudinalZones,
+  STANDING_STRING_LENGTH_CM,
+  STANDING_WAVE_SPEED_CMS,
   standingHarmonicFrequency,
   wavelengthCm,
 } from './waves.physics';
@@ -113,4 +116,52 @@ test('standing wave fixed-free has node at left and antinode at right for harmon
     assert.equal(info.nodePositionsCm.length, n);
     assert.equal(info.antinodePositionsCm.length, n);
   }
+});
+
+test('high-frequency standing wave harmonics up to n=8 fall within 0.5-30 Hz and resolve accurately', () => {
+  for (const n of [1, 2, 3, 4, 6, 8]) {
+    const fFixed = standingHarmonicFrequency(n, 'fixed-fixed');
+    assert.ok(fFixed >= 0.5 && fFixed <= 30, `fixed-fixed n=${n} out of range: ${fFixed}`);
+    const infoFixed = analyzeStandingWave({
+      amplitudeCm: 6,
+      frequencyHz: fFixed,
+      speedCmS: STANDING_WAVE_SPEED_CMS,
+      lengthCm: STANDING_STRING_LENGTH_CM,
+      boundary: 'fixed-fixed',
+    });
+    assert.equal(infoFixed.isResonant, true);
+    assert.equal(infoFixed.harmonicIndex, n);
+    assert.equal(infoFixed.nodePositionsCm.length, n + 1);
+    assert.equal(infoFixed.antinodePositionsCm.length, n);
+
+    const fFree = standingHarmonicFrequency(n, 'fixed-free');
+    assert.ok(fFree >= 0.5 && fFree <= 30, `fixed-free n=${n} out of range: ${fFree}`);
+    const infoFree = analyzeStandingWave({
+      amplitudeCm: 6,
+      frequencyHz: fFree,
+      speedCmS: STANDING_WAVE_SPEED_CMS,
+      lengthCm: STANDING_STRING_LENGTH_CM,
+      boundary: 'fixed-free',
+    });
+    assert.equal(infoFree.isResonant, true);
+    assert.equal(infoFree.harmonicIndex, n);
+  }
+});
+
+test('computeStandingBlurFactor transitions smoothly from 0 at <=3.5 Hz to 1 at >=12 Hz', () => {
+  assert.equal(computeStandingBlurFactor(0), 0);
+  assert.equal(computeStandingBlurFactor(2.0), 0);
+  assert.equal(computeStandingBlurFactor(3.5), 0);
+
+  const midLow = computeStandingBlurFactor(5.5);
+  const mid = computeStandingBlurFactor(7.75);
+  const midHigh = computeStandingBlurFactor(10.0);
+  assert.ok(midLow > 0 && midLow < mid && mid < midHigh && midHigh < 1);
+  assert.ok(Math.abs(mid - 0.5) < 1e-6);
+
+  assert.equal(computeStandingBlurFactor(12.0), 1);
+  assert.equal(computeStandingBlurFactor(24.0), 1);
+
+  // Slow-mo 0.1x at 18 Hz drops visual frequency to 1.8 Hz -> zero blur
+  assert.equal(computeStandingBlurFactor(18.0 * 0.1), 0);
 });

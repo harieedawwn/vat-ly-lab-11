@@ -3,7 +3,11 @@ import { ControlPanel } from '../../components/ControlPanel';
 import { PlaybackBar } from '../../components/PlaybackBar';
 import { Slider } from '../../components/Slider';
 import { Toggle } from '../../components/Toggle';
+import { ZoomControls } from '../../components/ZoomControls';
+import { useTheme } from '../../contexts/ThemeContext';
 import { usePhysicsCanvas } from '../../hooks/usePhysicsCanvas';
+
+const OSCILLATION_SPEED_PRESETS = [0.1, 0.25, 0.5, 1];
 import {
   createInitialDampedState,
   createInitialHarmonicState,
@@ -87,6 +91,7 @@ function formatPiAngle(rad: number): string {
 }
 
 export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
+  const { isDark } = useTheme();
   const [mainMode, setMainMode] = useState<MainMode>('harmonic');
   const [dampedSubMode, setDampedSubMode] = useState<DampedSubMode>('damped');
 
@@ -140,6 +145,8 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
   const hoverCanvasPosRef = useRef<{ x: number; y: number } | null>(null);
 
   // Mirror React state into refs so the 60fps loop never restarts
+  const isDarkRef = useRef(isDark);
+  isDarkRef.current = isDark;
   const modeRef = useRef({ mainMode, dampedSubMode });
   modeRef.current = { mainMode, dampedSubMode };
 
@@ -374,7 +381,10 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
         primary,
         secondary,
         harmonicHistoryRef.current,
-        harmonicOptionsRef.current,
+        {
+          ...harmonicOptionsRef.current,
+          isDark: isDarkRef.current,
+        },
         {
           isHovered: isHoveringBobRef.current,
           isDragging: isDraggingBobRef.current,
@@ -392,7 +402,10 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
         pp,
         sample,
         pendulumHistoryRef.current,
-        pendulumOptionsRef.current,
+        {
+          ...pendulumOptionsRef.current,
+          isDark: isDarkRef.current,
+        },
         {
           isHovered: isHoveringBobRef.current,
           isDragging: isDraggingBobRef.current,
@@ -407,7 +420,10 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
         dampedParamsRef.current,
         dampedStateRef.current,
         dampedHistoryRef.current,
-        dampedOptionsRef.current
+        {
+          ...dampedOptionsRef.current,
+          isDark: isDarkRef.current,
+        }
       );
     } else {
       renderResonanceScene(
@@ -416,7 +432,10 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
         dampedParamsRef.current,
         dampedStateRef.current,
         measuredAmpRef.current,
-        dampedOptionsRef.current
+        {
+          ...dampedOptionsRef.current,
+          isDark: isDarkRef.current,
+        }
       );
     }
   }, []);
@@ -473,12 +492,13 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
     }
   }, []);
 
-  const { containerRef, canvasRef, playback, drawNow, requestRender } = usePhysicsCanvas({
+  const { containerRef, canvasRef, playback, camera, clientToWorld, drawNow, requestRender } = usePhysicsCanvas({
     step,
     render,
     onReset: () => resetCurrentSimulation(),
     onReadoutTick: updateReadoutDom,
     initialPlaying: true,
+    speedPresets: OSCILLATION_SPEED_PRESETS,
   });
 
   // Trigger immediate canvas repaint & readout sync when sliders, toggles, or modes change
@@ -488,6 +508,7 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
   }, [
     requestRender,
     updateReadoutDom,
+    isDark,
     mainMode,
     dampedSubMode,
     amplitudeCm,
@@ -518,9 +539,7 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
 
   // Helper to get canvas pointer coordinates + SHM geometry
   const getPointerHarmonicContext = (e: PointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = clientToWorld(e.clientX, e.clientY);
     const size = canvasSizeRef.current;
     const opts = harmonicOptionsRef.current;
     const hasGraph = opts.showGraphX || opts.showGraphVA;
@@ -559,9 +578,7 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
   };
 
   const getPointerPendulumContext = (e: PointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const px = e.clientX - rect.left;
-    const py = e.clientY - rect.top;
+    const { x: px, y: py } = clientToWorld(e.clientX, e.clientY);
     const size = canvasSizeRef.current;
     const pp = pendulumParamsRef.current;
     const opts = pendulumOptionsRef.current;
@@ -906,6 +923,11 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
               </span>
             </div>
           ))}
+        </div>
+
+        {/* Bottom-left compact camera zoom controls */}
+        <div className="absolute bottom-3.5 left-4 z-10">
+          <ZoomControls camera={camera} />
         </div>
 
         {/* Bottom-center compact floating playback bar */}

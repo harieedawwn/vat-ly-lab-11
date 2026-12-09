@@ -4,7 +4,11 @@ import { ControlPanel } from '../../components/ControlPanel';
 import { PlaybackBar } from '../../components/PlaybackBar';
 import { Slider } from '../../components/Slider';
 import { Toggle } from '../../components/Toggle';
+import { ZoomControls } from '../../components/ZoomControls';
+import { useTheme } from '../../contexts/ThemeContext';
 import { usePhysicsCanvas } from '../../hooks/usePhysicsCanvas';
+
+const INTERFERENCE_SPEED_PRESETS = [0.2, 0.5, 1, 2];
 import {
   evaluateRipplePoint,
   getRippleSourcePositions,
@@ -60,6 +64,7 @@ function formatPhasePi(rad: number): string {
 }
 
 export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
+  const { isDark } = useTheme();
   const [subMode, setSubMode] = useState<InterferenceSubMode>('ripple');
 
   // Sub-mode 1: Optical Normal-Mapped Ripple Tank
@@ -100,6 +105,7 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
   const rulerDragOffsetMmRef = useRef(0);
 
   const stateRef = useRef({
+    isDark,
     subMode,
     rippleParams: {
       separationCm,
@@ -128,6 +134,7 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
   });
 
   stateRef.current = {
+    isDark,
     subMode,
     rippleParams: {
       separationCm,
@@ -200,6 +207,7 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
         hoveringSource: s.hoveringSource,
         showHyperbolas: s.showHyperbolas,
         probeHistory: probeHistoryRef.current,
+        isDark: s.isDark,
       });
     } else {
       renderYoungScene(ctx, size, {
@@ -210,6 +218,7 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
         isDraggingRuler: s.isDraggingRuler,
         isHoveringRuler: s.isHoveringRuler,
         showRulerHint: s.showRulerHint,
+        isDark: s.isDark,
       });
     }
   }, []);
@@ -267,12 +276,13 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
     }
   }, []);
 
-  const { containerRef, canvasRef, playback, requestRender } = usePhysicsCanvas({
+  const { containerRef, canvasRef, playback, camera, clientToWorld, requestRender } = usePhysicsCanvas({
     step,
     render,
     onReset: handleReset,
     onReadoutTick: updateReadoutDom,
     initialPlaying: true,
+    speedPresets: INTERFERENCE_SPEED_PRESETS,
   });
 
   useEffect(() => {
@@ -302,6 +312,7 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
     isDraggingRuler,
     isHoveringRuler,
     showRulerHint,
+    isDark,
   ]);
 
   // Direct hit-testing helpers for dippers S1/S2, floating buoy, and vernier caliper
@@ -339,9 +350,7 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
   };
 
   const handlePointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const { x, y } = clientToWorld(e.clientX, e.clientY);
     const size = canvasSizeRef.current;
 
     if (subMode === 'ripple') {
@@ -381,9 +390,7 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
   };
 
   const handlePointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const { x, y } = clientToWorld(e.clientX, e.clientY);
     const size = canvasSizeRef.current;
 
     if (subMode === 'ripple') {
@@ -434,12 +441,19 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
     : `rgb(${specColor.r}, ${specColor.g}, ${specColor.b})`;
   const specLum =
     (0.299 * specColor.r + 0.587 * specColor.g + 0.114 * specColor.b) / 255;
-  const inkScale = specLum > 0.58 ? 0.58 / specLum : 1;
+  const inkScale = isDark
+    ? specLum < 0.45 && specLum > 0.01
+      ? Math.min(1.65, 0.55 / specLum)
+      : 1
+    : specLum > 0.58
+      ? 0.58 / specLum
+      : 1;
   const spectralInkCss = isWhiteLight
     ? 'var(--ink-primary)'
-    : `rgb(${Math.round(specColor.r * inkScale)}, ${Math.round(
-        specColor.g * inkScale
-      )}, ${Math.round(specColor.b * inkScale)})`;
+    : `rgb(${Math.min(255, Math.round(specColor.r * inkScale))}, ${Math.min(
+        255,
+        Math.round(specColor.g * inkScale)
+      )}, ${Math.min(255, Math.round(specColor.b * inkScale))})`;
 
   const readoutItems =
     subMode === 'ripple'
@@ -475,9 +489,7 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
       <div
         ref={containerRef}
         data-testid="interference-stage"
-        className={`flex-1 min-h-0 min-w-0 relative overflow-hidden ${
-          subMode === 'young' ? 'bg-[#111824]' : 'bg-[var(--bg-canvas)]'
-        }`}
+        className="flex-1 min-h-0 min-w-0 relative bg-[var(--bg-canvas)] overflow-hidden"
       >
         <canvas
           ref={canvasRef}
@@ -486,7 +498,7 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           onPointerCancel={handlePointerUp}
-          className={`block w-full h-full ${canvasCursorClass}`}
+          className={`block w-full h-full touch-none ${canvasCursorClass}`}
         />
 
         {/* Top-left compact floating live readout strip */}
@@ -510,6 +522,11 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
               </span>
             </div>
           ))}
+        </div>
+
+        {/* Bottom-left compact camera zoom controls */}
+        <div className="absolute bottom-3.5 left-4 z-10">
+          <ZoomControls camera={camera} />
         </div>
 
         {/* Bottom-center compact floating playback bar */}
@@ -604,7 +621,7 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
                       onClick={() => setDeltaPhiRad(preset.value)}
                       className={`h-7 px-1 text-[11px] font-medium rounded-[3px] border whitespace-nowrap transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[var(--phys-blue)] text-[var(--bg-panel)] border-[var(--phys-blue)]'
+                          ? 'bg-[var(--phys-blue)] text-white border-[var(--phys-blue)]'
                           : 'bg-[var(--bg-subtle)] text-[var(--ink-primary)] border-[var(--hairline)] hover:border-[var(--hairline-strong)]'
                       }`}
                     >
@@ -631,46 +648,20 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
         ) : (
           <>
             <div className="flex flex-col gap-2.5 pt-1">
-              {/* Wavelength slider with spectral color swatch */}
-              <div className="flex flex-col gap-1 min-w-0">
-                <div className="flex items-center justify-between gap-2 min-w-0">
-                  <span className="flex items-center gap-1.5 min-w-0">
-                    <span
-                      className="w-3 h-3 rounded-[2px] border border-[var(--hairline-strong)] shrink-0"
-                      style={{ backgroundColor: swatchCss }}
-                      aria-hidden="true"
-                    />
-                    <span className="text-[12px] font-medium text-[var(--ink-primary)] truncate">
-                      Bước sóng λ
-                    </span>
-                  </span>
-                  <span className="shrink-0 whitespace-nowrap font-mono tabular-nums text-[12px] font-medium text-[var(--ink-primary)]">
-                    {isWhiteLight ? (
-                      'Trắng'
-                    ) : (
-                      <>
-                        {wavelengthNm.toFixed(0)}
-                        <span className="text-[11px] text-[var(--ink-muted)] ml-1">
-                          nm
-                        </span>
-                      </>
-                    )}
-                  </span>
-                </div>
-                <input
-                  type="range"
-                  aria-label="Bước sóng λ"
-                  min={380}
-                  max={760}
-                  step={1}
-                  value={wavelengthNm}
-                  disabled={isWhiteLight}
-                  onChange={(e) => setWavelengthNm(parseFloat(e.target.value))}
-                  className={`sci-slider ${
-                    isWhiteLight ? 'opacity-40 cursor-not-allowed' : ''
-                  }`}
-                />
-              </div>
+              {/* Wavelength slider with spectral color swatch & +/- precision step buttons */}
+              <Slider
+                label="Bước sóng λ"
+                value={wavelengthNm}
+                min={380}
+                max={760}
+                step={1}
+                unit="nm"
+                formatValue={(v) => v.toFixed(0)}
+                swatchColor={swatchCss}
+                displayText={isWhiteLight ? 'Trắng' : undefined}
+                disabled={isWhiteLight}
+                onChange={setWavelengthNm}
+              />
 
               {/* 1-Click Wavelength Preset Chips */}
               <div

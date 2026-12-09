@@ -1,19 +1,50 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg-app: oklch(97.2% 0.005 245);
-  --bg-panel: oklch(99% 0.003 245);
-  --bg-canvas: oklch(98.2% 0.004 245);
-  --bg-subtle: oklch(94.8% 0.006 245);
-  --ink-primary: oklch(18% 0.02 250);
-  --ink-muted: oklch(48% 0.015 250);
-  --hairline: oklch(86% 0.01 245);
-  --hairline-strong: oklch(76% 0.014 245);
+  --bg-app: #f1f3f6;
+  --bg-canvas: #f8f9fb;
+  --bg-panel: #ffffff;
+  --bg-subtle: #e9edf3;
+  --ink-primary: #111827;
+  --ink-muted: #475569;
+  --hairline: #e2e8f0;
+  --hairline-strong: #cbd5e1;
 
-  --phys-blue: oklch(48% 0.19 260);
-  --phys-red: oklch(54% 0.20 27);
-  --phys-green: oklch(49% 0.14 152);
-  --phys-amber: oklch(62% 0.16 65);
+  --brand-school: #c81e1e;
+
+  --phys-blue: #1d6fd8;
+  --phys-red: #dc2626;
+  --phys-green: #15803d;
+  --phys-amber: #d97706;
+
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 6px 20px rgba(15, 23, 42, 0.06);
+  --shadow-card-hover: 0 4px 12px rgba(15, 23, 42, 0.08), 0 12px 28px rgba(15, 23, 42, 0.09);
+  --shadow-float: 0 2px 6px rgba(15, 23, 42, 0.06), 0 10px 24px rgba(15, 23, 42, 0.08);
+
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.dark {
+  --bg-app: #0d1015;
+  --bg-canvas: #131720;
+  --bg-panel: #191e29;
+  --bg-subtle: #222938;
+  --ink-primary: #f1f5f9;
+  --ink-muted: #94a3b8;
+  --hairline: #283142;
+  --hairline-strong: #374357;
+
+  --brand-school: #f87171;
+
+  --phys-blue: #3b82f6;
+  --phys-red: #ef4444;
+  --phys-green: #22c55e;
+  --phys-amber: #f59e0b;
+
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.32), 0 8px 24px rgba(0, 0, 0, 0.36);
+  --shadow-card-hover: 0 4px 14px rgba(0, 0, 0, 0.42), 0 14px 32px rgba(0, 0, 0, 0.46);
+  --shadow-float: 0 3px 10px rgba(0, 0, 0, 0.38), 0 12px 28px rgba(0, 0, 0, 0.44);
 }
 
 @layer base {
@@ -40,7 +71,7 @@
   button:focus-visible,
   input:focus-visible {
     outline: 2px solid var(--phys-blue);
-    outline-offset: 1px;
+    outline-offset: 2px;
   }
 }
 
@@ -49,60 +80,134 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Swiss scientific range slider: matte flat track, crisp hairline thumb */
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-slide-in {
+  animation: fadeSlideIn 220ms var(--ease-out-expo) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-slide-in {
+    animation: none;
+  }
+}
+
+/* Forced 90deg clockwise landscape stage for portrait mobile screens */
+.forced-landscape {
+  position: fixed;
+  width: 100dvh;
+  height: 100dvw;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(90deg);
+  transform-origin: center center;
+}
+
+/* Compact controls for low-height landscape viewports (phones <= 520px height) */
+[data-compact-viewport="true"] .playback-bar {
+  height: 40px;
+  padding-left: 4px;
+  padding-right: 4px;
+  border-radius: 14px;
+}
+
+[data-compact-viewport="true"] .playback-primary {
+  min-height: 32px;
+  height: 32px;
+  padding-left: 11px;
+  padding-right: 12px;
+  font-size: 12px;
+}
+
+[data-compact-viewport="true"] .playback-btn {
+  min-height: 32px;
+  height: 32px;
+  padding-left: 8px;
+  padding-right: 8px;
+  font-size: 11.5px;
+}
+
+[data-compact-viewport="true"] .playback-label {
+  display: none;
+}
+
+/* Precision scientific range slider: rounded track, crisp circular thumb */
 input[type="range"].sci-slider {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 18px;
+  height: 20px;
   background: transparent;
   cursor: pointer;
 }
 
 input[type="range"].sci-slider::-webkit-slider-runnable-track {
-  height: 2px;
+  height: 4px;
   background-color: var(--hairline-strong);
-  border-radius: 1px;
+  border-radius: 9999px;
+  transition: background-color 150ms var(--ease-out-expo);
+}
+
+input[type="range"].sci-slider:hover::-webkit-slider-runnable-track {
+  background-color: var(--ink-muted);
 }
 
 input[type="range"].sci-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   margin-top: -5px;
   background-color: var(--bg-panel);
-  border: 2px solid var(--ink-primary);
-  border-radius: 2px;
-  transition: border-color 120ms ease, background-color 120ms ease, transform 120ms ease;
+  border: 2px solid var(--phys-blue);
+  border-radius: 9999px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
+  transition: transform 150ms var(--ease-out-expo), background-color 150ms var(--ease-out-expo), box-shadow 150ms var(--ease-out-expo);
 }
 
 input[type="range"].sci-slider:hover::-webkit-slider-thumb {
-  border-color: var(--phys-blue);
+  transform: scale(1.12);
   background-color: var(--phys-blue);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.28);
 }
 
 input[type="range"].sci-slider:active::-webkit-slider-thumb {
-  transform: scale(1.1);
+  transform: scale(1.04);
+  background-color: var(--phys-blue);
 }
 
 input[type="range"].sci-slider::-moz-range-track {
-  height: 2px;
+  height: 4px;
   background-color: var(--hairline-strong);
-  border-radius: 1px;
+  border-radius: 9999px;
+  transition: background-color 150ms var(--ease-out-expo);
+}
+
+input[type="range"].sci-slider:hover::-moz-range-track {
+  background-color: var(--ink-muted);
 }
 
 input[type="range"].sci-slider::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   background-color: var(--bg-panel);
-  border: 2px solid var(--ink-primary);
-  border-radius: 2px;
+  border: 2px solid var(--phys-blue);
+  border-radius: 9999px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.22);
   box-sizing: border-box;
-  transition: border-color 120ms ease, background-color 120ms ease;
+  transition: transform 150ms var(--ease-out-expo), background-color 150ms var(--ease-out-expo), box-shadow 150ms var(--ease-out-expo);
 }
 
 input[type="range"].sci-slider:hover::-moz-range-thumb {
-  border-color: var(--phys-blue);
+  transform: scale(1.12);
   background-color: var(--phys-blue);
 }

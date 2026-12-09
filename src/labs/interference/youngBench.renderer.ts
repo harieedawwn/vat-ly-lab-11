@@ -6,7 +6,13 @@ import {
   YOUNG_SCREEN_HALF_WIDTH_MM,
   type YoungParams,
 } from '../../physics/interference.physics';
-import { drawHaloLabel, PALETTE } from '../../render/materials';
+import {
+  clearCleanStage,
+  drawHaloLabel,
+  getCanvasTheme,
+  isCanvasDarkMode,
+  PALETTE,
+} from '../../render/materials';
 
 export interface YoungRenderState {
   params: YoungParams;
@@ -17,6 +23,7 @@ export interface YoungRenderState {
   isDraggingRuler: boolean;
   isHoveringRuler: boolean;
   showRulerHint: boolean;
+  isDark?: boolean;
 }
 
 export interface YoungScreenGeometry {
@@ -38,62 +45,13 @@ const FONT_MONO = '"JetBrains Mono", ui-monospace, monospace';
 let youngStripCanvas: HTMLCanvasElement | null = null;
 let youngStripKey = '';
 
-// Cached darkroom calibration grid
-let cachedDarkGridCanvas: HTMLCanvasElement | null = null;
-let cachedDarkGridKey = '';
-
 function drawDarkroomBackground(
   ctx: CanvasRenderingContext2D,
   width: number,
-  height: number
+  height: number,
+  isDark: boolean = isCanvasDarkMode()
 ): void {
-  const key = `${width}x${height}`;
-  if (!cachedDarkGridCanvas || cachedDarkGridKey !== key) {
-    const off = cachedDarkGridCanvas ?? document.createElement('canvas');
-    off.width = width;
-    off.height = height;
-    const octx = off.getContext('2d');
-    if (octx) {
-      // Matte deep-charcoal darkroom enclosure (#111824)
-      octx.fillStyle = '#111824';
-      octx.fillRect(0, 0, width, height);
-
-      octx.beginPath();
-      octx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
-      octx.lineWidth = 1;
-      for (let x = 24; x < width; x += 24) {
-        if (x % 120 === 0) continue;
-        const px = Math.floor(x) + 0.5;
-        octx.moveTo(px, 0);
-        octx.lineTo(px, height);
-      }
-      for (let y = 24; y < height; y += 24) {
-        if (y % 120 === 0) continue;
-        const py = Math.floor(y) + 0.5;
-        octx.moveTo(0, py);
-        octx.lineTo(width, py);
-      }
-      octx.stroke();
-
-      octx.beginPath();
-      octx.strokeStyle = 'rgba(148, 163, 184, 0.11)';
-      octx.lineWidth = 1;
-      for (let x = 120; x < width; x += 120) {
-        const px = Math.floor(x) + 0.5;
-        octx.moveTo(px, 0);
-        octx.lineTo(px, height);
-      }
-      for (let y = 120; y < height; y += 120) {
-        const py = Math.floor(y) + 0.5;
-        octx.moveTo(0, py);
-        octx.lineTo(width, py);
-      }
-      octx.stroke();
-    }
-    cachedDarkGridCanvas = off;
-    cachedDarkGridKey = key;
-  }
-  ctx.drawImage(cachedDarkGridCanvas, 0, 0, width, height);
+  clearCleanStage(ctx, width, height, isDark);
 }
 
 export function getYoungScreenGeometry(
@@ -632,7 +590,9 @@ export function renderYoungScene(
   state: YoungRenderState
 ): void {
   const { width, height } = size;
-  drawDarkroomBackground(ctx, width, height);
+  const isDark = state.isDark ?? isCanvasDarkMode();
+  const theme = getCanvasTheme(isDark);
+  drawDarkroomBackground(ctx, width, height, isDark);
 
   const geom = getYoungScreenGeometry(size, state.showIntensityCurve);
   const { screenX, screenY, screenW, screenH, mmToPx } = geom;
@@ -773,8 +733,8 @@ export function renderYoungScene(
   ctx.lineTo(centerPx, screenY + 11);
   ctx.stroke();
 
-  // Etched scale along darkroom rail beneath observation screen (-12..+12 mm)
-  ctx.font = `400 10.5px ${FONT_MONO}`;
+  // Etched scale along rail beneath observation screen (-12..+12 mm)
+  ctx.font = `500 10.5px ${FONT_MONO}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   for (
@@ -783,21 +743,21 @@ export function renderYoungScene(
     mm += 2
   ) {
     const px = Math.round(mmToPx(mm)) + 0.5;
-    ctx.strokeStyle = mm === 0 ? '#cbd5e1' : '#475569';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = mm === 0 ? theme.ink : theme.axis;
+    ctx.lineWidth = mm === 0 ? 1.3 : 1;
     ctx.beginPath();
     ctx.moveTo(px, screenY + screenH + 4);
     ctx.lineTo(px, screenY + screenH + 9);
     ctx.stroke();
 
-    ctx.fillStyle = mm === 0 ? '#f8fafc' : '#94a3b8';
+    ctx.fillStyle = mm === 0 ? theme.ink : theme.muted;
     ctx.fillText(
       `${mm === 0 ? '0' : mm > 0 ? `+${mm}` : mm}`,
       px,
       screenY + screenH + 11
     );
   }
-  ctx.fillStyle = '#94a3b8';
+  ctx.fillStyle = theme.muted;
   ctx.textAlign = 'left';
   ctx.fillText('mm', screenX + screenW + 18, screenY + screenH + 11);
   ctx.restore();

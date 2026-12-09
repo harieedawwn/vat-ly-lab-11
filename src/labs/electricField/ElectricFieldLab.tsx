@@ -5,7 +5,11 @@ import { ControlPanel } from '../../components/ControlPanel';
 import { PlaybackBar } from '../../components/PlaybackBar';
 import { Slider } from '../../components/Slider';
 import { Toggle } from '../../components/Toggle';
+import { ZoomControls } from '../../components/ZoomControls';
+import { useTheme } from '../../contexts/ThemeContext';
 import { usePhysicsCanvas } from '../../hooks/usePhysicsCanvas';
+
+const ELECTRIC_FIELD_SPEED_PRESETS = [0.2, 0.5, 1, 2];
 import {
   computeBeamTrajectory,
   computeCoulombForces,
@@ -15,11 +19,16 @@ import {
   createInitialCapacitorState,
   DIELECTRIC_MATERIALS,
   evaluateCapacitor,
+  evaluateCapacitorCombo,
   formatCapacitance,
   formatChargeNanoC,
   formatEnergyCap,
+  formatMicroC,
+  formatMicroF,
+  formatMilliJ,
   getParticleSpeedConfig,
   stepCapacitor,
+  type CapacitorComboTopology,
   type CapacitorParams,
   type CapacitorState,
   type CapacitorSwitchMode,
@@ -33,6 +42,7 @@ import { setMaterialsDpr } from '../../render/materials';
 import type { CanvasSize } from '../../types/lab.types';
 import {
   getCapacitorGeometry,
+  renderCapacitorComboScene,
   renderCapacitorScene,
   type CapacitorHistoryPoint,
 } from './capacitor.renderer';
@@ -84,6 +94,7 @@ function formatFCompact(fN: number): string {
 }
 
 export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
+  const { isDark } = useTheme();
   const [subMode, setSubMode] = useState<ElectricSubMode>('charges');
 
   // Mode 1: Charges & Field Visualization
@@ -123,7 +134,8 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
   const [isNearNSnap, setIsNearNSnap] = useState(false);
   const [showEquipotentials, setShowEquipotentials] = useState(true);
 
-  // Mode 3: Parallel-Plate Capacitor (Lesson 21)
+  // Mode 3: Parallel-Plate Capacitor & Series/Parallel Combo (Lesson 21)
+  const [capInnerMode, setCapInnerMode] = useState<'single' | 'combo'>('single');
   const [capSwitchMode, setCapSwitchMode] = useState<CapacitorSwitchMode>('charge');
   const [capSourceV, setCapSourceV] = useState(9.0);
   const [capSpacingMm, setCapSpacingMm] = useState(4.0);
@@ -138,6 +150,12 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
   const [showSlabHint, setShowSlabHint] = useState(true);
   const [hoveredSwitchZone, setHoveredSwitchZone] =
     useState<CapacitorSwitchMode | null>(null);
+
+  // Mode 3b: Series / Parallel Capacitor Combination
+  const [comboTopology, setComboTopology] = useState<CapacitorComboTopology>('series');
+  const [comboVoltageV, setComboVoltageV] = useState(12);
+  const [comboC1, setComboC1] = useState(20);
+  const [comboC2, setComboC2] = useState(60);
 
   // Direct DOM refs for compact top-left readout strip
   const readout1Ref = useRef<HTMLSpanElement | null>(null);
@@ -175,6 +193,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
   };
 
   const stateRef = useRef({
+    isDark,
     subMode,
     charges,
     selectedChargeId,
@@ -201,6 +220,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
     isDrawingPath,
     isNearNSnap,
     showEquipotentials,
+    capInnerMode,
     capSwitchMode,
     capSourceV,
     capSpacingMm,
@@ -213,9 +233,14 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
     isDraggingSlab,
     showSlabHint,
     hoveredSwitchZone,
+    comboTopology,
+    comboVoltageV,
+    comboC1,
+    comboC2,
   });
 
   stateRef.current = {
+    isDark,
     subMode,
     charges,
     selectedChargeId,
@@ -242,6 +267,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
     isDrawingPath,
     isNearNSnap,
     showEquipotentials,
+    capInnerMode,
     capSwitchMode,
     capSourceV,
     capSpacingMm,
@@ -254,6 +280,10 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
     isDraggingSlab,
     showSlabHint,
     hoveredSwitchZone,
+    comboTopology,
+    comboVoltageV,
+    comboC1,
+    comboC2,
   };
 
   const getCurrentCapacitorParams = useCallback((): CapacitorParams => {
@@ -287,7 +317,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
             beamPauseTimerRef.current = 0;
           }
         }
-      } else if (s.subMode === 'capacitor') {
+      } else if (s.subMode === 'capacitor' && s.capInnerMode === 'single') {
         // Smoothly glide dielectric slab when triggered by material preset buttons
         if (capTargetInsertRef.current !== null && !s.isDraggingSlab) {
           const target = capTargetInsertRef.current;
@@ -341,29 +371,42 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
           sensorPos: s.sensorPos,
           isDraggingSensor: s.isDraggingSensor,
           isHoveringSensor: s.isHoveringSensor,
+          isDark: s.isDark,
         });
       } else if (s.subMode === 'capacitor') {
-        const capParams = getCurrentCapacitorParams();
-        const capSample = evaluateCapacitor(capStateRef.current, capParams);
-        renderCapacitorScene(
-          ctx,
-          size,
-          capParams,
-          capStateRef.current,
-          capSample,
-          capHistoryRef.current,
-          {
-            showFieldLines: s.showCapFieldLines,
-            showGraph: s.showCapGraph,
-          },
-          {
-            slabMaterialId: s.capSlabVisualMat,
-            isHoveringSlab: s.isHoveringSlab,
-            isDraggingSlab: s.isDraggingSlab,
-            showSlabHint: s.showSlabHint,
-            hoveredSwitchZone: s.hoveredSwitchZone,
-          }
-        );
+        if (s.capInnerMode === 'combo') {
+          const comboParams = {
+            topology: s.comboTopology,
+            voltageV: s.comboVoltageV,
+            c1MicroF: s.comboC1,
+            c2MicroF: s.comboC2,
+          };
+          const comboRes = evaluateCapacitorCombo(comboParams);
+          renderCapacitorComboScene(ctx, size, comboParams, comboRes, s.isDark);
+        } else {
+          const capParams = getCurrentCapacitorParams();
+          const capSample = evaluateCapacitor(capStateRef.current, capParams);
+          renderCapacitorScene(
+            ctx,
+            size,
+            capParams,
+            capStateRef.current,
+            capSample,
+            capHistoryRef.current,
+            {
+              showFieldLines: s.showCapFieldLines,
+              showGraph: s.showCapGraph,
+              isDark: s.isDark,
+            },
+            {
+              slabMaterialId: s.capSlabVisualMat,
+              isHoveringSlab: s.isHoveringSlab,
+              isDraggingSlab: s.isDraggingSlab,
+              showSlabHint: s.showSlabHint,
+              hoveredSwitchZone: s.hoveredSwitchZone,
+            }
+          );
+        }
       } else {
         renderUniformFieldScene(ctx, size, {
           innerMode: s.innerMode,
@@ -385,6 +428,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
           isDrawingPath: s.isDrawingPath,
           isNearNSnap: s.isNearNSnap,
           showEquipotentials: s.showEquipotentials,
+          isDark: s.isDark,
         });
       }
     },
@@ -414,18 +458,33 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
           ? formatECompact(sensorField.mag)
           : '—';
     } else if (s.subMode === 'capacitor') {
-      const sample = evaluateCapacitor(
-        capStateRef.current,
-        getCurrentCapacitorParams()
-      );
-      if (readout1Ref.current)
-        readout1Ref.current.textContent = formatCapacitance(sample.capacitanceF);
-      if (readout2Ref.current)
-        readout2Ref.current.textContent = formatChargeNanoC(sample.chargeC);
-      if (readout3Ref.current)
-        readout3Ref.current.textContent = `${sample.voltageV.toFixed(2)} V`;
-      if (readout4Ref.current)
-        readout4Ref.current.textContent = formatEnergyCap(sample.energyJ);
+      if (s.capInnerMode === 'combo') {
+        const comboRes = evaluateCapacitorCombo({
+          topology: s.comboTopology,
+          voltageV: s.comboVoltageV,
+          c1MicroF: s.comboC1,
+          c2MicroF: s.comboC2,
+        });
+        if (readout1Ref.current)
+          readout1Ref.current.textContent = formatMicroF(comboRes.cEqMicroF);
+        if (readout2Ref.current)
+          readout2Ref.current.textContent = formatMicroC(comboRes.qEqMicroC);
+        if (readout3Ref.current)
+          readout3Ref.current.textContent = formatMilliJ(comboRes.wEqMilliJ);
+      } else {
+        const sample = evaluateCapacitor(
+          capStateRef.current,
+          getCurrentCapacitorParams()
+        );
+        if (readout1Ref.current)
+          readout1Ref.current.textContent = formatCapacitance(sample.capacitanceF);
+        if (readout2Ref.current)
+          readout2Ref.current.textContent = formatChargeNanoC(sample.chargeC);
+        if (readout3Ref.current)
+          readout3Ref.current.textContent = `${sample.voltageV.toFixed(2)} V`;
+        if (readout4Ref.current)
+          readout4Ref.current.textContent = formatEnergyCap(sample.energyJ);
+      }
     } else if (s.innerMode === 'beam') {
       const info = computeBeamTrajectory({
         voltageV: s.voltageV,
@@ -471,10 +530,17 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
       setSelectedChargeId(1);
       setSensorPos({ xM: 0, yM: 0.22 });
     } else if (s.subMode === 'capacitor') {
-      setCapSwitchMode('charge');
-      capStateRef.current = createInitialCapacitorState(0);
-      capHistoryRef.current = [];
-      capSubStepCountRef.current = 0;
+      if (s.capInnerMode === 'combo') {
+        setComboTopology('series');
+        setComboVoltageV(12);
+        setComboC1(20);
+        setComboC2(60);
+      } else {
+        setCapSwitchMode('charge');
+        capStateRef.current = createInitialCapacitorState(0);
+        capHistoryRef.current = [];
+        capSubStepCountRef.current = 0;
+      }
     } else if (s.innerMode === 'beam') {
       beamProgressRef.current = 0;
       beamPauseTimerRef.current = 0;
@@ -485,17 +551,19 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
     }
   }, []);
 
-  const { containerRef, canvasRef, playback, requestRender } = usePhysicsCanvas({
+  const { containerRef, canvasRef, playback, camera, clientToWorld, requestRender } = usePhysicsCanvas({
     step,
     render,
     onReset: handleReset,
     onReadoutTick: updateReadoutDom,
     initialPlaying: false,
+    speedPresets: ELECTRIC_FIELD_SPEED_PRESETS,
   });
 
-  // Auto-run playback in Beam and Capacitor modes; pause in static/drag modes for 0% idle CPU
+  // Auto-run playback in Beam and Single Capacitor modes; pause in static/drag/combo modes for 0% idle CPU
   const isDynamicModeActive =
-    (subMode === 'uniform' && innerMode === 'beam') || subMode === 'capacitor';
+    (subMode === 'uniform' && innerMode === 'beam') ||
+    (subMode === 'capacitor' && capInnerMode === 'single');
   const playbackRef = useRef(playback);
   playbackRef.current = playback;
   useEffect(() => {
@@ -566,6 +634,8 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
     isDrawingPath,
     isNearNSnap,
     showEquipotentials,
+    isDark,
+    capInnerMode,
     capSwitchMode,
     capSourceV,
     capSpacingMm,
@@ -578,6 +648,10 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
     isDraggingSlab,
     showSlabHint,
     hoveredSwitchZone,
+    comboTopology,
+    comboVoltageV,
+    comboC1,
+    comboC2,
   ]);
 
   const handleApplyPreset = (preset: ChargePresetId) => {
@@ -644,12 +718,11 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
         capTargetInsertRef.current = null;
       }
     } else {
-      if (playbackRef.current.isPlaying) {
-        capTargetInsertRef.current = 0;
-      } else {
-        capInsertionFracRef.current = 0;
-        capTargetInsertRef.current = null;
-      }
+      // Immediately clear dielectric slab when switching back to Air (ε = 1)
+      capInsertionFracRef.current = 0;
+      capTargetInsertRef.current = null;
+      setIsHoveringSlab(false);
+      setIsDraggingSlab(false);
     }
     requestRender();
     updateReadoutDom();
@@ -657,9 +730,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
 
   // Interactive Canvas Pointer Handlers (Drag Charges, Drag E Sensor, Draw Work Path, Drag Dielectric Slab & Click Switch K)
   const handlePointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const { x, y } = clientToWorld(e.clientX, e.clientY);
     const size = canvasSizeRef.current;
 
     if (subMode === 'charges') {
@@ -688,8 +759,9 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
           return;
         }
       }
-    } else if (subMode === 'capacitor') {
-      const geom = getCapacitorGeometry(size, getCurrentCapacitorParams());
+    } else if (subMode === 'capacitor' && capInnerMode === 'single') {
+      const capParams = getCurrentCapacitorParams();
+      const geom = getCapacitorGeometry(size, capParams);
 
       // 1. Check interactive 3-throw switch K zones
       for (const mode of ['charge', 'isolated', 'discharge'] as const) {
@@ -700,8 +772,11 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
         }
       }
 
-      // 2. Check draggable dielectric slab + handle
+      // 2. Check draggable dielectric slab + handle (only when a solid dielectric is selected)
+      const slabVisible =
+        capParams.materialId !== 'air' || capParams.insertionFrac > 0.01;
       const slabHit =
+        slabVisible &&
         x >= geom.slabRect.x - 8 &&
         x <= geom.slabHandleRect.x + geom.slabHandleRect.w + 10 &&
         y >= geom.slabRect.y - 10 &&
@@ -713,7 +788,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
         setIsDraggingSlab(true);
         setShowSlabHint(false);
       }
-    } else if (innerMode === 'work') {
+    } else if (subMode === 'uniform' && innerMode === 'work') {
       const { electric } = getUniformChamberRects(size, spacingCm, false);
       if (
         x >= electric.x - 16 &&
@@ -733,9 +808,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
   };
 
   const handlePointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const { x, y } = clientToWorld(e.clientX, e.clientY);
     const size = canvasSizeRef.current;
 
     if (subMode === 'charges') {
@@ -772,18 +845,14 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
         if (hitSensor !== isHoveringSensor) setIsHoveringSensor(hitSensor);
         if (hitCharge !== hoveringChargeId) setHoveringChargeId(hitCharge);
       }
-    } else if (subMode === 'capacitor') {
-      const geom = getCapacitorGeometry(size, getCurrentCapacitorParams());
+    } else if (subMode === 'capacitor' && capInnerMode === 'single') {
+      const capParams = getCurrentCapacitorParams();
+      const geom = getCapacitorGeometry(size, capParams);
       if (isDraggingSlab) {
         const span = Math.max(1, geom.slabMaxX - geom.slabMinX);
         const newLeft = x - capSlabGrabOffsetXRef.current;
         const nextFrac = Math.max(0, Math.min(1, (geom.slabMaxX - newLeft) / span));
         capInsertionFracRef.current = nextFrac;
-        if (nextFrac > 0.03 && stateRef.current.capMaterialId === 'air') {
-          setCapMaterialId(stateRef.current.capSlabVisualMat);
-        } else if (nextFrac <= 0.015 && stateRef.current.capMaterialId !== 'air') {
-          setCapMaterialId('air');
-        }
         requestRender();
         updateReadoutDom();
         return;
@@ -797,7 +866,10 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
           break;
         }
       }
+      const slabVisible =
+        capParams.materialId !== 'air' || capParams.insertionFrac > 0.01;
       const hovSlab =
+        slabVisible &&
         hovSwitch === null &&
         x >= geom.slabRect.x - 8 &&
         x <= geom.slabHandleRect.x + geom.slabHandleRect.w + 10 &&
@@ -806,7 +878,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
 
       if (hovSwitch !== hoveredSwitchZone) setHoveredSwitchZone(hovSwitch);
       if (hovSlab !== isHoveringSlab) setIsHoveringSlab(hovSlab);
-    } else if (innerMode === 'work' && isDrawingPath) {
+    } else if (subMode === 'uniform' && innerMode === 'work' && isDrawingPath) {
       const { electric } = getUniformChamberRects(size, spacingCm, false);
       const pt = electric.toWorld(x, y);
       const nPx = electric.toPx(pointN.xM, pointN.yM);
@@ -858,6 +930,13 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
     ? charges.findIndex((c) => c.id === selectedCharge.id)
     : 0;
 
+  const comboLive = evaluateCapacitorCombo({
+    topology: comboTopology,
+    voltageV: comboVoltageV,
+    c1MicroF: comboC1,
+    c2MicroF: comboC2,
+  });
+
   const readoutItems =
     subMode === 'charges'
       ? [
@@ -866,12 +945,18 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
           { key: 'E cảm biến', color: 'var(--phys-green)' },
         ]
       : subMode === 'capacitor'
-        ? [
-            { key: 'C', color: 'var(--ink-primary)' },
-            { key: 'Q', color: 'var(--phys-red)' },
-            { key: 'U_C', color: 'var(--phys-blue)' },
-            { key: 'W', color: 'var(--phys-amber)' },
-          ]
+        ? capInnerMode === 'combo'
+          ? [
+              { key: 'C bộ', color: 'var(--ink-primary)' },
+              { key: 'Q bộ', color: 'var(--phys-red)' },
+              { key: 'W bộ', color: 'var(--phys-amber)' },
+            ]
+          : [
+              { key: 'C', color: 'var(--ink-primary)' },
+              { key: 'Q', color: 'var(--phys-red)' },
+              { key: 'U_C', color: 'var(--phys-blue)' },
+              { key: 'W', color: 'var(--phys-amber)' },
+            ]
         : innerMode === 'beam'
           ? [
               { key: 'E', color: 'var(--phys-blue)' },
@@ -891,15 +976,16 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
   const readoutRefs = [readout1Ref, readout2Ref, readout3Ref, readout4Ref];
 
   const showPlayback =
-    (subMode === 'uniform' && innerMode === 'beam') || subMode === 'capacitor';
+    (subMode === 'uniform' && innerMode === 'beam') ||
+    (subMode === 'capacitor' && capInnerMode === 'single');
 
   const canvasCursorClass =
     draggingChargeId !== null || isDraggingSensor || isDraggingSlab || isDrawingPath
       ? 'cursor-grabbing'
       : (subMode === 'charges' && (hoveringChargeId !== null || isHoveringSensor)) ||
-          (subMode === 'capacitor' && isHoveringSlab)
+          (subMode === 'capacitor' && capInnerMode === 'single' && isHoveringSlab)
         ? 'cursor-grab'
-        : subMode === 'capacitor' && hoveredSwitchZone !== null
+        : subMode === 'capacitor' && capInnerMode === 'single' && hoveredSwitchZone !== null
           ? 'cursor-pointer'
           : subMode === 'uniform' && innerMode === 'work'
             ? 'cursor-crosshair'
@@ -951,6 +1037,11 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
               </span>
             </div>
           ))}
+        </div>
+
+        {/* Bottom-left compact camera zoom controls */}
+        <div className="absolute bottom-3.5 left-4 z-10">
+          <ZoomControls camera={camera} />
         </div>
 
         {/* Bottom-center compact floating playback bar */}
@@ -1029,7 +1120,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
                     onClick={() => handleApplyPreset(p.id)}
                     className={`h-7 px-1.5 text-[11.5px] font-medium rounded-[3px] border transition-colors whitespace-nowrap cursor-pointer ${
                       activePreset === p.id
-                        ? 'bg-[var(--phys-blue)] text-[var(--bg-panel)] border-[var(--phys-blue)]'
+                        ? 'bg-[var(--phys-blue)] text-white border-[var(--phys-blue)]'
                         : 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border-[var(--hairline-strong)] hover:bg-[var(--bg-subtle)]'
                     }`}
                   >
@@ -1150,126 +1241,275 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
           </>
         ) : subMode === 'capacitor' ? (
           <>
-            {/* 3-Position Switch K Selector */}
-            <div className="flex flex-col gap-1.5 shrink-0">
-              <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
-                Khóa K
-              </span>
-              <div
-                role="radiogroup"
-                aria-label="Khóa chuyển mạch K"
-                className="grid grid-cols-3 gap-0.5 p-0.5 bg-[var(--bg-subtle)] border border-[var(--hairline)] rounded-[3px]"
+            {/* Inner 2-Segment Switcher: Tụ đơn / Ghép tụ */}
+            <div
+              role="tablist"
+              aria-label="Chế độ tụ điện"
+              className="flex items-center gap-0.5 p-0.5 bg-[var(--bg-subtle)] border border-[var(--hairline)] rounded-[3px] shrink-0"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={capInnerMode === 'single'}
+                onClick={() => setCapInnerMode('single')}
+                className={`h-7 flex-1 px-1.5 text-[11.5px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
+                  capInnerMode === 'single'
+                    ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                    : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
+                }`}
               >
-                {(
-                  [
-                    { id: 'charge', label: 'Nạp điện', activeClass: 'bg-[var(--phys-blue)] text-white border-[var(--phys-blue)]' },
-                    { id: 'isolated', label: 'Ngắt', activeClass: 'bg-[var(--phys-amber)] text-white border-[var(--phys-amber)]' },
-                    { id: 'discharge', label: 'Phóng điện', activeClass: 'bg-[var(--phys-red)] text-white border-[var(--phys-red)]' },
-                  ] as const
-                ).map((item) => {
-                  const active = capSwitchMode === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={active}
-                      onClick={() => setCapSwitchMode(item.id)}
-                      className={`h-7 px-1 text-[11px] font-medium rounded-[2px] whitespace-nowrap border transition-colors cursor-pointer ${
-                        active
-                          ? item.activeClass
-                          : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border-transparent'
-                      }`}
-                    >
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
+                Tụ đơn
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={capInnerMode === 'combo'}
+                onClick={() => setCapInnerMode('combo')}
+                className={`h-7 flex-1 px-1.5 text-[11.5px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
+                  capInnerMode === 'combo'
+                    ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                    : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
+                }`}
+              >
+                Ghép tụ
+              </button>
             </div>
 
-            {/* Capacitor Sliders */}
-            <div className="flex flex-col gap-2">
-              <Slider
-                label="Nguồn U₀"
-                value={capSourceV}
-                min={1}
-                max={12}
-                step={0.5}
-                unit="V"
-                formatValue={(v) => v.toFixed(1)}
-                onChange={setCapSourceV}
-              />
-              <Slider
-                label="Khoảng cách d"
-                value={capSpacingMm}
-                min={2.0}
-                max={10.0}
-                step={0.5}
-                unit="mm"
-                formatValue={(v) => v.toFixed(1)}
-                onChange={setCapSpacingMm}
-              />
-              <Slider
-                label="Diện tích bản S"
-                value={capAreaCm2}
-                min={100}
-                max={400}
-                step={25}
-                unit="cm²"
-                formatValue={(v) => v.toFixed(0)}
-                onChange={setCapAreaCm2}
-              />
-            </div>
+            {capInnerMode === 'single' ? (
+              <>
+                {/* 3-Position Switch K Selector */}
+                <div className="flex flex-col gap-1.5 shrink-0">
+                  <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
+                    Khóa K
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-label="Khóa chuyển mạch K"
+                    className="grid grid-cols-3 gap-0.5 p-0.5 bg-[var(--bg-subtle)] border border-[var(--hairline)] rounded-[3px]"
+                  >
+                    {(
+                      [
+                        { id: 'charge', label: 'Nạp điện', activeClass: 'bg-[var(--phys-blue)] text-white border-[var(--phys-blue)]' },
+                        { id: 'isolated', label: 'Ngắt', activeClass: 'bg-[var(--phys-amber)] text-white border-[var(--phys-amber)]' },
+                        { id: 'discharge', label: 'Phóng điện', activeClass: 'bg-[var(--phys-red)] text-white border-[var(--phys-red)]' },
+                      ] as const
+                    ).map((item) => {
+                      const active = capSwitchMode === item.id;
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => setCapSwitchMode(item.id)}
+                          className={`h-7 px-1 text-[11px] font-medium rounded-[2px] whitespace-nowrap border transition-colors cursor-pointer ${
+                            active
+                              ? item.activeClass
+                              : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border-transparent'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-            <div className="h-px bg-[var(--hairline)] shrink-0" />
+                {/* Capacitor Sliders */}
+                <div className="flex flex-col gap-2">
+                  <Slider
+                    label="Nguồn U₀"
+                    value={capSourceV}
+                    min={1}
+                    max={12}
+                    step={0.5}
+                    unit="V"
+                    formatValue={(v) => v.toFixed(1)}
+                    onChange={setCapSourceV}
+                  />
+                  <Slider
+                    label="Khoảng cách d"
+                    value={capSpacingMm}
+                    min={2.0}
+                    max={10.0}
+                    step={0.5}
+                    unit="mm"
+                    formatValue={(v) => v.toFixed(1)}
+                    onChange={setCapSpacingMm}
+                  />
+                  <Slider
+                    label="Diện tích bản S"
+                    value={capAreaCm2}
+                    min={100}
+                    max={400}
+                    step={25}
+                    unit="cm²"
+                    formatValue={(v) => v.toFixed(0)}
+                    onChange={setCapAreaCm2}
+                  />
+                </div>
 
-            {/* Dielectric Material Selector (4 compact buttons) */}
-            <div className="flex flex-col gap-1.5 shrink-0">
-              <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
-                Chất điện môi
-              </span>
-              <div className="grid grid-cols-2 gap-1">
-                {DIELECTRIC_MATERIALS.map((mat) => {
-                  const active = capMaterialId === mat.id;
-                  return (
-                    <button
-                      key={mat.id}
-                      type="button"
-                      onClick={() => handleSelectDielectric(mat.id)}
-                      className={`h-7 px-1.5 text-[11px] font-medium rounded-[3px] border whitespace-nowrap transition-colors cursor-pointer ${
-                        active
-                          ? 'bg-[var(--phys-blue)] text-white border-[var(--phys-blue)]'
-                          : 'bg-[var(--bg-subtle)] text-[var(--ink-primary)] border-[var(--hairline)] hover:border-[var(--hairline-strong)]'
-                      }`}
-                    >
-                      {mat.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+                <div className="h-px bg-[var(--hairline)] shrink-0" />
 
-            <div className="h-px bg-[var(--hairline)] shrink-0" />
+                {/* Dielectric Material Selector (4 compact buttons) */}
+                <div className="flex flex-col gap-1.5 shrink-0">
+                  <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
+                    Chất điện môi
+                  </span>
+                  <div className="grid grid-cols-2 gap-1">
+                    {DIELECTRIC_MATERIALS.map((mat) => {
+                      const active = capMaterialId === mat.id;
+                      return (
+                        <button
+                          key={mat.id}
+                          type="button"
+                          onClick={() => handleSelectDielectric(mat.id)}
+                          className={`h-7 px-1.5 text-[11px] font-medium rounded-[3px] border whitespace-nowrap transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[var(--phys-blue)] text-white border-[var(--phys-blue)]'
+                              : 'bg-[var(--bg-subtle)] text-[var(--ink-primary)] border-[var(--hairline)] hover:border-[var(--hairline-strong)]'
+                          }`}
+                        >
+                          {mat.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
 
-            {/* Capacitor Display Toggles (2 buttons) */}
-            <div className="flex flex-col gap-0.5">
-              <span className="text-[11px] font-semibold text-[var(--ink-muted)] mb-0.5">
-                Hiển thị
-              </span>
-              <Toggle
-                label="Đường sức E"
-                checked={showCapFieldLines}
-                accentColor="var(--phys-blue)"
-                onChange={setShowCapFieldLines}
-              />
-              <Toggle
-                label="Đồ thị nạp/phóng"
-                checked={showCapGraph}
-                accentColor="var(--phys-red)"
-                onChange={setShowCapGraph}
-              />
-            </div>
+                <div className="h-px bg-[var(--hairline)] shrink-0" />
+
+                {/* Capacitor Display Toggles (2 buttons) */}
+                <div className="flex flex-col gap-0.5">
+                  <span className="text-[11px] font-semibold text-[var(--ink-muted)] mb-0.5">
+                    Hiển thị
+                  </span>
+                  <Toggle
+                    label="Đường sức E"
+                    checked={showCapFieldLines}
+                    accentColor="var(--phys-blue)"
+                    onChange={setShowCapFieldLines}
+                  />
+                  <Toggle
+                    label="Đồ thị nạp/phóng"
+                    checked={showCapGraph}
+                    accentColor="var(--phys-red)"
+                    onChange={setShowCapGraph}
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                {/* Series / Parallel Topology Switcher */}
+                <div className="flex flex-col gap-1.5 shrink-0">
+                  <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
+                    Kiểu ghép
+                  </span>
+                  <div
+                    role="radiogroup"
+                    aria-label="Kiểu ghép tụ"
+                    className="grid grid-cols-2 gap-1"
+                  >
+                    {(
+                      [
+                        { id: 'series', label: 'Nối tiếp' },
+                        { id: 'parallel', label: 'Song song' },
+                      ] as const
+                    ).map((opt) => {
+                      const active = comboTopology === opt.id;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          onClick={() => setComboTopology(opt.id)}
+                          className={`h-7 px-2 text-[11.5px] font-medium rounded-[3px] border whitespace-nowrap transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[var(--phys-blue)] text-white border-[var(--phys-blue)]'
+                              : 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border-[var(--hairline-strong)] hover:bg-[var(--bg-subtle)]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Combo Sliders */}
+                <div className="flex flex-col gap-2.5 pt-0.5">
+                  <Slider
+                    label="Nguồn U"
+                    value={comboVoltageV}
+                    min={2}
+                    max={24}
+                    step={1}
+                    unit="V"
+                    formatValue={(v) => v.toFixed(0)}
+                    onChange={setComboVoltageV}
+                  />
+                  <Slider
+                    label="Tụ C₁"
+                    value={comboC1}
+                    min={10}
+                    max={100}
+                    step={5}
+                    unit="μF"
+                    formatValue={(v) => v.toFixed(0)}
+                    onChange={setComboC1}
+                  />
+                  <Slider
+                    label="Tụ C₂"
+                    value={comboC2}
+                    min={10}
+                    max={100}
+                    step={5}
+                    unit="μF"
+                    formatValue={(v) => v.toFixed(0)}
+                    onChange={setComboC2}
+                  />
+                </div>
+
+                <div className="h-px bg-[var(--hairline)] shrink-0" />
+
+                {/* Live Compact Comparison Readouts (Tabular-nums, zero theory/formulas) */}
+                <div className="rounded-[6px] border border-[var(--hairline)] bg-[var(--bg-subtle)] p-2.5 flex flex-col gap-1.5">
+                  <div className="grid grid-cols-3 text-[10.5px] font-semibold text-[var(--ink-muted)] pb-1 border-b border-[var(--hairline)]">
+                    <span>Đại lượng</span>
+                    <span className="text-right text-[var(--phys-blue)]">Tụ C₁</span>
+                    <span className="text-right text-[var(--phys-red)]">Tụ C₂</span>
+                  </div>
+                  <div className="grid grid-cols-3 items-baseline text-[11.5px] font-mono-tabular">
+                    <span className="text-[var(--ink-muted)] font-sans text-[11px]">U</span>
+                    <span className="text-right text-[var(--ink-primary)] font-medium">
+                      {comboLive.u1V.toFixed(2)} V
+                    </span>
+                    <span className="text-right text-[var(--ink-primary)] font-medium">
+                      {comboLive.u2V.toFixed(2)} V
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 items-baseline text-[11.5px] font-mono-tabular">
+                    <span className="text-[var(--ink-muted)] font-sans text-[11px]">Q</span>
+                    <span className="text-right text-[var(--ink-primary)] font-medium">
+                      {formatMicroC(comboLive.q1MicroC)}
+                    </span>
+                    <span className="text-right text-[var(--ink-primary)] font-medium">
+                      {formatMicroC(comboLive.q2MicroC)}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 items-baseline text-[11.5px] font-mono-tabular">
+                    <span className="text-[var(--ink-muted)] font-sans text-[11px]">W</span>
+                    <span className="text-right text-[var(--ink-primary)] font-medium">
+                      {formatMilliJ(comboLive.w1MilliJ)}
+                    </span>
+                    <span className="text-right text-[var(--ink-primary)] font-medium">
+                      {formatMilliJ(comboLive.w2MilliJ)}
+                    </span>
+                  </div>
+                </div>
+              </>
+            )}
           </>
         ) : (
           <>
@@ -1350,7 +1590,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
                       onClick={() => handleSwitchParticle('electron')}
                       className={`h-7 px-2 text-[11.5px] font-medium rounded-[3px] border transition-colors whitespace-nowrap cursor-pointer ${
                         particle === 'electron'
-                          ? 'bg-[var(--phys-blue)] text-[var(--bg-panel)] border-[var(--phys-blue)]'
+                          ? 'bg-[var(--phys-blue)] text-white border-[var(--phys-blue)]'
                           : 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border-[var(--hairline-strong)] hover:bg-[var(--bg-subtle)]'
                       }`}
                     >
@@ -1361,7 +1601,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
                       onClick={() => handleSwitchParticle('proton')}
                       className={`h-7 px-2 text-[11.5px] font-medium rounded-[3px] border transition-colors whitespace-nowrap cursor-pointer ${
                         particle === 'proton'
-                          ? 'bg-[var(--phys-red)] text-[var(--bg-panel)] border-[var(--phys-red)]'
+                          ? 'bg-[var(--phys-red)] text-white border-[var(--phys-red)]'
                           : 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border-[var(--hairline-strong)] hover:bg-[var(--bg-subtle)]'
                       }`}
                     >

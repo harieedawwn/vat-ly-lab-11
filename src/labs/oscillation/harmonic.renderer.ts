@@ -4,12 +4,16 @@ import {
   type HarmonicSample,
 } from '../../physics/oscillation.physics';
 import {
+  clearCleanStage,
   drawGrabAffordance,
   drawHaloLabel,
   drawMetallicSpring,
   drawSphere,
+  getCanvasTheme,
+  isCanvasDarkMode,
   PALETTE,
   strokeShadedTube,
+  type CanvasTheme,
 } from '../../render/materials';
 import type { CanvasSize } from '../../types/lab.types';
 
@@ -27,6 +31,7 @@ export interface HarmonicRenderOptions {
   showGraphVA: boolean;
   showEnergy: boolean;
   showCompare: boolean;
+  isDark?: boolean;
 }
 
 export interface HarmonicInteractionState {
@@ -40,6 +45,7 @@ export interface DampedRenderOptions {
   showEnvelope: boolean;
   showVectors: boolean;
   showResonanceCurve: boolean;
+  isDark?: boolean;
 }
 
 export interface HarmonicGeometry {
@@ -66,38 +72,10 @@ const FONT_UI = '"Be Vietnam Pro", system-ui, sans-serif';
 export function drawEngineeringGrid(
   ctx: CanvasRenderingContext2D,
   w: number,
-  h: number
+  h: number,
+  isDark: boolean = isCanvasDarkMode()
 ): void {
-  ctx.fillStyle = PALETTE.paper;
-  ctx.fillRect(0, 0, w, h);
-
-  const minor = 24;
-  ctx.beginPath();
-  for (let x = minor; x < w; x += minor) {
-    ctx.moveTo(x + 0.5, 0);
-    ctx.lineTo(x + 0.5, h);
-  }
-  for (let y = minor; y < h; y += minor) {
-    ctx.moveTo(0, y + 0.5);
-    ctx.lineTo(w, y + 0.5);
-  }
-  ctx.strokeStyle = '#e7eff6';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  const major = 120;
-  ctx.beginPath();
-  for (let x = major; x < w; x += major) {
-    ctx.moveTo(x + 0.5, 0);
-    ctx.lineTo(x + 0.5, h);
-  }
-  for (let y = major; y < h; y += major) {
-    ctx.moveTo(0, y + 0.5);
-    ctx.lineTo(w, y + 0.5);
-  }
-  ctx.strokeStyle = '#dbe6f0';
-  ctx.lineWidth = 1;
-  ctx.stroke();
+  clearCleanStage(ctx, w, h, isDark);
 }
 
 /** Machined brushed-metal ceiling mount bracket with bevel, screws, and clevis hook. */
@@ -301,7 +279,8 @@ function drawMachinedTurntable(
   maxRadius: number,
   orbitRadius: number,
   theta: number,
-  secondaryTheta: number | null
+  secondaryTheta: number | null,
+  theme: CanvasTheme
 ): { pinX: number; pinY: number; pin2X: number; pin2Y: number } {
   const outerR = maxRadius + 16;
 
@@ -422,9 +401,23 @@ function drawMachinedTurntable(
   drawSphere(ctx, PALETTE.red, 6.8, pinX, pinY);
 
   // Clean angle labels outside the bezel
-  drawHaloLabel(ctx, '+A', cx, cy - outerR - 11, { size: 11, color: PALETTE.muted, mono: true });
-  drawHaloLabel(ctx, '−A', cx, cy + outerR + 12, { size: 11, color: PALETTE.muted, mono: true });
-  drawHaloLabel(ctx, 'Mâm quay', cx, cy + outerR + 28, { size: 11.5, color: PALETTE.inkSoft });
+  drawHaloLabel(ctx, '+A', cx, cy - outerR - 11, {
+    size: 11,
+    color: theme.muted,
+    halo: theme.halo,
+    mono: true,
+  });
+  drawHaloLabel(ctx, '−A', cx, cy + outerR + 12, {
+    size: 11,
+    color: theme.muted,
+    halo: theme.halo,
+    mono: true,
+  });
+  drawHaloLabel(ctx, 'Mâm quay', cx, cy + outerR + 28, {
+    size: 11.5,
+    color: theme.inkSoft,
+    halo: theme.halo,
+  });
 
   ctx.restore();
   return { pinX, pinY, pin2X, pin2Y };
@@ -510,7 +503,8 @@ function drawHarmonicGraph(
   primary: HarmonicSample,
   history: HistoryPoint[],
   options: HarmonicRenderOptions,
-  hoverCanvasPos: { x: number; y: number } | null
+  hoverCanvasPos: { x: number; y: number } | null,
+  theme: CanvasTheme
 ): void {
   const { graphX, graphW, graphTop, graphH, centerY, maxAmpPx, pxPerCm } = geom;
   const timeSpan = 6.5;
@@ -520,11 +514,11 @@ function drawHarmonicGraph(
 
   ctx.save();
   // Clean matte drafting plot background
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.76)';
-  ctx.strokeStyle = '#cbd6e2';
+  ctx.fillStyle = theme.surface;
+  ctx.strokeStyle = theme.border;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(graphX, graphTop, graphW, graphH, 4);
+  ctx.roundRect(graphX, graphTop, graphW, graphH, 8);
   ctx.fill();
   ctx.stroke();
 
@@ -538,8 +532,10 @@ function drawHarmonicGraph(
     if (frac !== 0) {
       ctx.strokeStyle =
         Math.abs(frac) === 1
-          ? 'rgba(148, 163, 184, 0.38)'
-          : 'rgba(148, 163, 184, 0.22)';
+          ? theme.isDark
+            ? 'rgba(148, 163, 184, 0.24)'
+            : 'rgba(148, 163, 184, 0.38)'
+          : theme.gridSubtle;
       ctx.lineWidth = 1;
       ctx.setLineDash(Math.abs(frac) === 1 ? [3, 3] : [2, 4]);
       ctx.beginPath();
@@ -550,7 +546,7 @@ function drawHarmonicGraph(
     }
 
     // Y-axis tick mark
-    ctx.strokeStyle = '#64748b';
+    ctx.strokeStyle = theme.axis;
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(graphX - 4, yRef);
@@ -559,7 +555,8 @@ function drawHarmonicGraph(
 
     drawHaloLabel(ctx, formatCmTick(frac * ampCm), graphX - 7, yRef, {
       size: 10,
-      color: frac === 0 ? PALETTE.inkSoft : PALETTE.muted,
+      color: frac === 0 ? theme.inkSoft : theme.muted,
+      halo: theme.halo,
       mono: true,
       align: 'right',
     });
@@ -571,7 +568,7 @@ function drawHarmonicGraph(
     if (tx > graphX + graphW - 4) break;
 
     if (sec >= 1) {
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+      ctx.strokeStyle = theme.gridSubtle;
       ctx.lineWidth = 1;
       ctx.setLineDash([2, 4]);
       ctx.beginPath();
@@ -582,7 +579,7 @@ function drawHarmonicGraph(
     }
 
     // Small tick on center time axis & bottom plot frame
-    ctx.strokeStyle = '#64748b';
+    ctx.strokeStyle = theme.axis;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(tx, centerY - 2.5);
@@ -593,13 +590,14 @@ function drawHarmonicGraph(
 
     drawHaloLabel(ctx, sec === 0 ? '0s' : `−${sec}s`, tx, graphTop + graphH + 12, {
       size: 9.5,
-      color: sec === 0 ? PALETTE.inkSoft : PALETTE.muted,
+      color: sec === 0 ? theme.inkSoft : theme.muted,
+      halo: theme.halo,
       mono: true,
     });
   }
 
   // Center equilibrium time axis
-  ctx.strokeStyle = '#64748b';
+  ctx.strokeStyle = theme.axis;
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.moveTo(graphX, centerY);
@@ -614,7 +612,8 @@ function drawHarmonicGraph(
 
   drawHaloLabel(ctx, 'cm', graphX - 4, graphTop - 9, {
     size: 10,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
+    halo: theme.halo,
     mono: true,
     align: 'right',
   });
@@ -659,19 +658,19 @@ function drawHarmonicGraph(
   };
 
   if (options.showGraphVA) {
-    traceCurve((pt) => centerY - pt.a * aScale, PALETTE.green, 1.8);
-    traceCurve((pt) => centerY - pt.v * vScale, PALETTE.red, 1.9);
+    traceCurve((pt) => centerY - pt.a * aScale, theme.green, 1.8);
+    traceCurve((pt) => centerY - pt.v * vScale, theme.red, 1.9);
   }
   if (options.showGraphX && options.showCompare) {
     traceCurve(
       (pt) => (pt.x2 !== undefined ? centerY - pt.x2 * pxPerCm : undefined),
-      PALETTE.amber,
+      theme.amber,
       1.7,
       true
     );
   }
   if (options.showGraphX) {
-    traceCurve((pt) => centerY - pt.x * pxPerCm, PALETTE.blue, 2.4);
+    traceCurve((pt) => centerY - pt.x * pxPerCm, theme.blue, 2.4);
   }
 
   // Interactive hover vertical crosshair & intersection dot(s)
@@ -688,7 +687,9 @@ function drawHarmonicGraph(
     const hoverT = nowT - dtAgo;
 
     // Thin vertical crosshair hairline
-    ctx.strokeStyle = 'rgba(51, 65, 85, 0.58)';
+    ctx.strokeStyle = theme.isDark
+      ? 'rgba(148, 163, 184, 0.58)'
+      : 'rgba(51, 65, 85, 0.58)';
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
@@ -701,8 +702,8 @@ function drawHarmonicGraph(
     if (sample) {
       if (options.showGraphX && options.showCompare && sample.x2 !== undefined) {
         const y2 = centerY - sample.x2 * pxPerCm;
-        ctx.fillStyle = PALETTE.amber;
-        ctx.strokeStyle = '#ffffff';
+        ctx.fillStyle = theme.amber;
+        ctx.strokeStyle = theme.surface;
         ctx.lineWidth = 1.5;
         ctx.beginPath();
         ctx.arc(hx, y2, 3.8, 0, Math.PI * 2);
@@ -711,8 +712,8 @@ function drawHarmonicGraph(
       }
       if (options.showGraphX) {
         const y1 = centerY - sample.x * pxPerCm;
-        ctx.fillStyle = PALETTE.blue;
-        ctx.strokeStyle = '#ffffff';
+        ctx.fillStyle = theme.blue;
+        ctx.strokeStyle = theme.surface;
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.arc(hx, y1, 4.3, 0, Math.PI * 2);
@@ -741,15 +742,30 @@ function drawHarmonicGraph(
   let lx = graphX + graphW - 10;
   const ly = graphTop + 14;
   if (options.showGraphVA) {
-    drawHaloLabel(ctx, 'a(t)', lx, ly, { size: 11, color: PALETTE.green, align: 'right' });
+    drawHaloLabel(ctx, 'a(t)', lx, ly, {
+      size: 11,
+      color: theme.green,
+      halo: theme.surface,
+      align: 'right',
+    });
     lx -= 32;
-    drawHaloLabel(ctx, 'v(t)', lx, ly, { size: 11, color: PALETTE.red, align: 'right' });
+    drawHaloLabel(ctx, 'v(t)', lx, ly, {
+      size: 11,
+      color: theme.red,
+      halo: theme.surface,
+      align: 'right',
+    });
     lx -= 32;
   }
   if (options.showGraphX && options.showCompare) {
-    drawHaloLabel(ctx, 'x₂(t)', lx, ly, { size: 11, color: PALETTE.amber, align: 'right' });
+    drawHaloLabel(ctx, 'x₂(t)', lx, ly, {
+      size: 11,
+      color: theme.amber,
+      halo: theme.surface,
+      align: 'right',
+    });
     // Short dashed amber swatch to the left of x₂(t)
-    ctx.strokeStyle = PALETTE.amber;
+    ctx.strokeStyle = theme.amber;
     ctx.lineWidth = 1.8;
     ctx.setLineDash([3, 2]);
     ctx.beginPath();
@@ -760,7 +776,12 @@ function drawHarmonicGraph(
     lx -= 50;
   }
   if (options.showGraphX) {
-    drawHaloLabel(ctx, 'x(t)', lx, ly, { size: 11, color: PALETTE.blue, align: 'right' });
+    drawHaloLabel(ctx, 'x(t)', lx, ly, {
+      size: 11,
+      color: theme.blue,
+      halo: theme.surface,
+      align: 'right',
+    });
   }
 
   // Compact halo hover readout cleanly clamped inside plot width
@@ -774,18 +795,35 @@ function drawHarmonicGraph(
     );
     drawHaloLabel(ctx, hoverReadout.text, clampedX, graphTop + 31, {
       size: 10.5,
-      color: PALETTE.ink,
+      color: theme.ink,
       mono: true,
-      halo: 'rgba(255, 255, 255, 0.96)',
+      halo: theme.surface,
     });
   }
 
   drawHaloLabel(ctx, 't (s)', graphX + graphW - 6, centerY + 13, {
     size: 10.5,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
+    halo: theme.surface,
     mono: true,
     align: 'right',
   });
+
+  // Compact note inside bottom-right when v, a curves overlay the cm-scaled x(t) plot
+  if (options.showGraphX && options.showGraphVA) {
+    drawHaloLabel(
+      ctx,
+      'v, a theo tỉ lệ chuẩn hóa',
+      graphX + graphW - 8,
+      graphTop + graphH - 11,
+      {
+        size: 9.5,
+        color: theme.muted,
+        halo: theme.surface,
+        align: 'right',
+      }
+    );
+  }
   ctx.restore();
 }
 
@@ -793,7 +831,8 @@ function drawEnergyPanel(
   ctx: CanvasRenderingContext2D,
   geom: HarmonicGeometry,
   params: HarmonicParams,
-  primary: HarmonicSample
+  primary: HarmonicSample,
+  theme: CanvasTheme
 ): void {
   const { energyX, energyW, graphTop, graphH } = geom;
   const barAreaTop = graphTop + 30;
@@ -806,17 +845,18 @@ function drawEnergyPanel(
   const stiffnessK = massKg * params.omega * params.omega;
 
   ctx.save();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.76)';
-  ctx.strokeStyle = '#cbd6e2';
+  ctx.fillStyle = theme.surface;
+  ctx.strokeStyle = theme.border;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(energyX, graphTop, energyW, graphH, 4);
+  ctx.roundRect(energyX, graphTop, energyW, graphH, 8);
   ctx.fill();
   ctx.stroke();
 
   drawHaloLabel(ctx, 'Năng lượng', energyX + energyW / 2, graphTop + 14, {
     size: 11,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
+    halo: theme.surface,
   });
 
   const colW = Math.min(24, (energyW - 34) / 3);
@@ -825,13 +865,15 @@ function drawEnergyPanel(
   const baseY = barAreaTop + barAreaH;
 
   const bars = [
-    { label: 'Wđ', frac: kFrac, color: PALETTE.green },
-    { label: 'Wt', frac: pFrac, color: PALETTE.amber },
-    { label: 'W', frac: 1, color: PALETTE.blue },
+    { label: 'Wđ', frac: kFrac, color: theme.green },
+    { label: 'Wt', frac: pFrac, color: theme.amber },
+    { label: 'W', frac: 1, color: theme.blue },
   ];
 
   // Top total reference dashed hairline
-  ctx.strokeStyle = 'rgba(28, 126, 214, 0.35)';
+  ctx.strokeStyle = theme.isDark
+    ? 'rgba(96, 165, 250, 0.35)'
+    : 'rgba(28, 126, 214, 0.35)';
   ctx.lineWidth = 1;
   ctx.setLineDash([3, 3]);
   ctx.beginPath();
@@ -844,20 +886,21 @@ function drawEnergyPanel(
     const bx = startX + idx * (colW + gap);
     const bh = Math.max(2, b.frac * barAreaH);
     // Recessed track
-    ctx.fillStyle = '#e7eff6';
+    ctx.fillStyle = theme.surfaceMuted;
     ctx.beginPath();
-    ctx.roundRect(bx, barAreaTop, colW, barAreaH, 2);
+    ctx.roundRect(bx, barAreaTop, colW, barAreaH, 3);
     ctx.fill();
 
     // Solid bar
     ctx.fillStyle = b.color;
     ctx.beginPath();
-    ctx.roundRect(bx, baseY - bh, colW, bh, 2);
+    ctx.roundRect(bx, baseY - bh, colW, bh, 3);
     ctx.fill();
 
     drawHaloLabel(ctx, b.label, bx + colW / 2, baseY + 13, {
       size: 10.5,
       color: b.color,
+      halo: theme.surface,
     });
   });
 
@@ -865,7 +908,7 @@ function drawEnergyPanel(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.font = `600 10.5px ${FONT_MONO}`;
-  ctx.fillStyle = PALETTE.inkSoft;
+  ctx.fillStyle = theme.inkSoft;
   ctx.fillText(
     `W = ${primary.totalMj.toFixed(1)} mJ`,
     energyX + energyW / 2,
@@ -873,7 +916,7 @@ function drawEnergyPanel(
   );
 
   ctx.font = `500 9.5px ${FONT_MONO}`;
-  ctx.fillStyle = PALETTE.muted;
+  ctx.fillStyle = theme.muted;
   ctx.fillText(
     `m = ${massG} g · k = ${stiffnessK.toFixed(1)} N/m`,
     energyX + energyW / 2,
@@ -893,7 +936,9 @@ export function renderHarmonicScene(
   interaction: HarmonicInteractionState
 ): void {
   const { width: w, height: h } = size;
-  drawEngineeringGrid(ctx, w, h);
+  const isDark = options.isDark ?? isCanvasDarkMode();
+  const theme = getCanvasTheme(isDark);
+  drawEngineeringGrid(ctx, w, h, isDark);
 
   const hasGraph = options.showGraphX || options.showGraphVA;
   const geom = getHarmonicGeometry(
@@ -909,7 +954,9 @@ export function renderHarmonicScene(
 
   // Equilibrium dashed guide line across turntable + oscillator
   ctx.save();
-  ctx.strokeStyle = 'rgba(100, 116, 139, 0.45)';
+  ctx.strokeStyle = isDark
+    ? 'rgba(148, 163, 184, 0.36)'
+    : 'rgba(100, 116, 139, 0.45)';
   ctx.lineWidth = 1.1;
   ctx.setLineDash([5, 4]);
   ctx.beginPath();
@@ -930,7 +977,8 @@ export function renderHarmonicScene(
     maxAmpPx,
     orbitR,
     primary.theta,
-    secondary ? secondary.theta : null
+    secondary ? secondary.theta : null,
+    theme
   );
 
   // 2. Crisp horizontal light-projection beam (turntable pin -> bob -> graph)
@@ -939,8 +987,8 @@ export function renderHarmonicScene(
     pinX,
     springX - bobRadius,
     pinY,
-    'rgba(217, 45, 32, 0.65)',
-    'rgba(217, 45, 32, 0.08)'
+    isDark ? 'rgba(248, 113, 113, 0.72)' : 'rgba(217, 45, 32, 0.65)',
+    isDark ? 'rgba(248, 113, 113, 0.10)' : 'rgba(217, 45, 32, 0.08)'
   );
   if (hasGraph) {
     drawProjectionBeam(
@@ -948,15 +996,15 @@ export function renderHarmonicScene(
       springX + bobRadius,
       geom.graphX + 2,
       massY,
-      'rgba(28, 126, 214, 0.6)',
-      'rgba(28, 126, 214, 0.07)'
+      isDark ? 'rgba(96, 165, 250, 0.72)' : 'rgba(28, 126, 214, 0.6)',
+      isDark ? 'rgba(96, 165, 250, 0.09)' : 'rgba(28, 126, 214, 0.07)'
     );
   }
 
   // 3. Vertical equilibrium scale ticks beside the oscillator
   const rulerX = springX - 38;
   ctx.save();
-  ctx.strokeStyle = '#94a3b8';
+  ctx.strokeStyle = theme.axis;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(rulerX, centerY - orbitR);
@@ -973,7 +1021,8 @@ export function renderHarmonicScene(
     ctx.stroke();
     drawHaloLabel(ctx, lbl, rulerX - 10, ry, {
       size: 10.5,
-      color: lbl === 'O' ? PALETTE.inkSoft : PALETTE.muted,
+      color: lbl === 'O' ? theme.inkSoft : theme.muted,
+      halo: theme.halo,
       mono: true,
       align: 'right',
     });
@@ -1010,7 +1059,7 @@ export function renderHarmonicScene(
   ctx.save();
   ctx.beginPath();
   ctx.arc(springX, massY - bobRadius - 1, 3.2, 0, Math.PI * 2);
-  ctx.strokeStyle = '#334155';
+  ctx.strokeStyle = isDark ? '#94a3b8' : '#334155';
   ctx.lineWidth = 1.8;
   ctx.stroke();
   ctx.restore();
@@ -1029,7 +1078,8 @@ export function renderHarmonicScene(
   if (interaction.showGhostHint) {
     drawHaloLabel(ctx, 'Kéo thả vật', springX, massY + bobRadius + 18, {
       size: 11,
-      color: PALETTE.blueDeep,
+      color: theme.blue,
+      halo: theme.halo,
     });
   }
 
@@ -1042,7 +1092,7 @@ export function renderHarmonicScene(
       centerY,
       springX - 24,
       massY,
-      PALETTE.blue,
+      theme.blue,
       'x',
       -10
     );
@@ -1060,7 +1110,7 @@ export function renderHarmonicScene(
       massY,
       vecBaseX,
       massY - vLen,
-      PALETTE.red,
+      theme.red,
       'v',
       9
     );
@@ -1070,7 +1120,7 @@ export function renderHarmonicScene(
       massY,
       vecBaseX + vecGapX,
       massY - aLen,
-      PALETTE.green,
+      theme.green,
       'a',
       9
     );
@@ -1085,13 +1135,14 @@ export function renderHarmonicScene(
       primary,
       history,
       options,
-      interaction.hoverCanvasPos
+      interaction.hoverCanvasPos,
+      theme
     );
   }
 
   // 7. Mechanical energy meter (optional)
   if (options.showEnergy) {
-    drawEnergyPanel(ctx, geom, params, primary);
+    drawEnergyPanel(ctx, geom, params, primary, theme);
   }
 
   // Subtle stage label under oscillator
@@ -1099,7 +1150,8 @@ export function renderHarmonicScene(
   ctx.font = `600 11.5px ${FONT_UI}`;
   drawHaloLabel(ctx, 'Con lắc lò xo', springX, centerY + maxAmpPx + 44, {
     size: 11.5,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
+    halo: theme.halo,
   });
   ctx.restore();
 }

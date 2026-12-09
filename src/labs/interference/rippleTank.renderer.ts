@@ -11,9 +11,11 @@ import {
   type RippleTankParams,
 } from '../../physics/interference.physics';
 import {
+  clearCleanStage,
   drawGrabAffordance,
   drawHaloLabel,
   drawSphere,
+  isCanvasDarkMode,
   PALETTE,
   shadeWaterPixelABGR,
   strokeShadedTube,
@@ -38,6 +40,7 @@ export interface RippleRenderState {
   hoveringSource: 's1' | 's2' | null;
   showHyperbolas: boolean;
   probeHistory: ProbeHistorySample[];
+  isDark?: boolean;
 }
 
 export interface RippleTankGeometry {
@@ -71,61 +74,13 @@ const invSqrt1Grid = new Float32Array(BUF_LEN);
 const invSqrt2Grid = new Float32Array(BUF_LEN);
 const heightField = new Float32Array(BUF_LEN);
 
-// Cached background drafting grid
-let cachedGridCanvas: HTMLCanvasElement | null = null;
-let cachedGridKey = '';
-
 function drawDraftingGrid(
   ctx: CanvasRenderingContext2D,
   width: number,
-  height: number
+  height: number,
+  isDark: boolean = isCanvasDarkMode()
 ): void {
-  const key = `${width}x${height}`;
-  if (!cachedGridCanvas || cachedGridKey !== key) {
-    const off = cachedGridCanvas ?? document.createElement('canvas');
-    off.width = width;
-    off.height = height;
-    const octx = off.getContext('2d');
-    if (octx) {
-      octx.fillStyle = PALETTE.paper;
-      octx.fillRect(0, 0, width, height);
-
-      octx.beginPath();
-      octx.strokeStyle = 'rgba(110, 126, 146, 0.08)';
-      octx.lineWidth = 1;
-      for (let x = 24; x < width; x += 24) {
-        if (x % 120 === 0) continue;
-        const px = Math.floor(x) + 0.5;
-        octx.moveTo(px, 0);
-        octx.lineTo(px, height);
-      }
-      for (let y = 24; y < height; y += 24) {
-        if (y % 120 === 0) continue;
-        const py = Math.floor(y) + 0.5;
-        octx.moveTo(0, py);
-        octx.lineTo(width, py);
-      }
-      octx.stroke();
-
-      octx.beginPath();
-      octx.strokeStyle = 'rgba(110, 126, 146, 0.16)';
-      octx.lineWidth = 1;
-      for (let x = 120; x < width; x += 120) {
-        const px = Math.floor(x) + 0.5;
-        octx.moveTo(px, 0);
-        octx.lineTo(px, height);
-      }
-      for (let y = 120; y < height; y += 120) {
-        const py = Math.floor(y) + 0.5;
-        octx.moveTo(0, py);
-        octx.lineTo(width, py);
-      }
-      octx.stroke();
-    }
-    cachedGridCanvas = off;
-    cachedGridKey = key;
-  }
-  ctx.drawImage(cachedGridCanvas, 0, 0, width, height);
+  clearCleanStage(ctx, width, height, isDark);
 }
 
 function ensureRippleBuffers(separationCm: number): void {
@@ -580,7 +535,7 @@ export function renderRippleTankScene(
   state: RippleRenderState
 ): void {
   const { width, height } = size;
-  drawDraftingGrid(ctx, width, height);
+  drawDraftingGrid(ctx, width, height, state.isDark ?? isCanvasDarkMode());
 
   const geom = getRippleTankGeometry(size);
   const { tankX, tankY, tankW, tankH, cmToPxX, cmToPxY } = geom;

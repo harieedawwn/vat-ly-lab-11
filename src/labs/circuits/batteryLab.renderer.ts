@@ -8,9 +8,12 @@ import {
   type RecordedPoint,
 } from '../../physics/circuits.physics';
 import {
+  clearCleanStage,
   drawGrabAffordance,
   drawHaloLabel,
   drawSphere,
+  getCanvasTheme,
+  isCanvasDarkMode,
   PALETTE,
   strokeShadedTube,
 } from '../../render/materials';
@@ -29,6 +32,7 @@ export interface BatteryRenderState {
   recordedPoints: RecordedPoint[];
   maxRecordedPoints: number;
   showOlsFit: boolean;
+  isDark?: boolean;
 }
 
 export interface BatteryLabGeometry {
@@ -50,65 +54,13 @@ export interface BatteryLabGeometry {
 const FONT_UI = '"Be Vietnam Pro", system-ui, sans-serif';
 const FONT_MONO = '"JetBrains Mono", ui-monospace, monospace';
 
-// Reusable cached engineering grid canvas
-let cachedGridCanvas: HTMLCanvasElement | null = null;
-let cachedGridKey = '';
-
 export function drawCircuitsGrid(
   ctx: CanvasRenderingContext2D,
   width: number,
-  height: number
+  height: number,
+  isDark?: boolean
 ): void {
-  const key = `${width}x${height}`;
-  if (!cachedGridCanvas || cachedGridKey !== key) {
-    const off = cachedGridCanvas ?? document.createElement('canvas');
-    off.width = width;
-    off.height = height;
-    const octx = off.getContext('2d');
-    if (octx) {
-      octx.fillStyle = PALETTE.paper;
-      octx.fillRect(0, 0, width, height);
-
-      const minor = 24;
-      const major = 120;
-
-      octx.beginPath();
-      octx.strokeStyle = 'rgba(110, 126, 146, 0.08)';
-      octx.lineWidth = 1;
-      for (let x = minor; x < width; x += minor) {
-        if (x % major === 0) continue;
-        const px = Math.floor(x) + 0.5;
-        octx.moveTo(px, 0);
-        octx.lineTo(px, height);
-      }
-      for (let y = minor; y < height; y += minor) {
-        if (y % major === 0) continue;
-        const py = Math.floor(y) + 0.5;
-        octx.moveTo(0, py);
-        octx.lineTo(width, py);
-      }
-      octx.stroke();
-
-      octx.beginPath();
-      octx.strokeStyle = 'rgba(110, 126, 146, 0.16)';
-      octx.lineWidth = 1;
-      for (let x = major; x < width; x += major) {
-        const px = Math.floor(x) + 0.5;
-        octx.moveTo(px, 0);
-        octx.lineTo(px, height);
-      }
-      for (let y = major; y < height; y += major) {
-        const py = Math.floor(y) + 0.5;
-        octx.moveTo(0, py);
-        octx.lineTo(width, py);
-      }
-      octx.stroke();
-    }
-    cachedGridCanvas = off;
-    cachedGridKey = key;
-  }
-
-  ctx.drawImage(cachedGridCanvas, 0, 0, width, height);
+  clearCleanStage(ctx, width, height, isDark);
 }
 
 /**
@@ -177,19 +129,21 @@ export function drawCurrentDirectionArrow(
   x2: number,
   y2: number,
   labelOffsetX = 0,
-  labelOffsetY = 0
+  labelOffsetY = 0,
+  isDark?: boolean
 ): void {
   const dx = x2 - x1;
   const dy = y2 - y1;
   const len = Math.hypot(dx, dy);
   if (len < 12) return;
 
+  const theme = getCanvasTheme(isDark ?? isCanvasDarkMode());
   const angle = Math.atan2(dy, dx);
   const head = 6.5;
 
   ctx.save();
-  ctx.strokeStyle = PALETTE.green;
-  ctx.fillStyle = PALETTE.green;
+  ctx.strokeStyle = theme.green;
+  ctx.fillStyle = theme.green;
   ctx.lineWidth = 1.7;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -218,8 +172,9 @@ export function drawCurrentDirectionArrow(
     (y1 + y2) * 0.5 + labelOffsetY,
     {
       size: 11,
-      color: PALETTE.green,
+      color: theme.green,
       mono: true,
+      halo: theme.halo,
     }
   );
 }
@@ -230,8 +185,10 @@ export function drawCurrentDirectionArrow(
 export function drawCurrentConventionLegend(
   ctx: CanvasRenderingContext2D,
   cx: number,
-  y: number
+  y: number,
+  isDark?: boolean
 ): void {
+  const theme = getCanvasTheme(isDark ?? isCanvasDarkMode());
   const textLeft = 'e⁻ (− → +)';
   const textSep = '·';
   const textRight = 'chiều I (+ → −)';
@@ -252,28 +209,30 @@ export function drawCurrentConventionLegend(
   let curX = cx - totalW * 0.5;
 
   // Blue 3D electron dot
-  drawSphere(ctx, PALETTE.blue, dotR, curX + dotR, y);
+  drawSphere(ctx, theme.blue, dotR, curX + dotR, y);
   curX += dotR * 2 + gapDot;
 
   drawHaloLabel(ctx, textLeft, curX, y, {
     size: 10.5,
-    color: PALETTE.blueDeep,
+    color: theme.blue,
     align: 'left',
+    halo: theme.halo,
   });
   curX += wLeft + gapSep;
 
   drawHaloLabel(ctx, textSep, curX, y, {
     size: 10.5,
-    color: PALETTE.muted,
+    color: theme.muted,
     align: 'left',
+    halo: theme.halo,
   });
   curX += wSep + gapSep;
 
   // Crisp mini green conventional-current arrow
   const ax1 = curX;
   const ax2 = curX + arrowW;
-  ctx.strokeStyle = PALETTE.green;
-  ctx.fillStyle = PALETTE.green;
+  ctx.strokeStyle = theme.green;
+  ctx.fillStyle = theme.green;
   ctx.lineWidth = 1.6;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -290,8 +249,9 @@ export function drawCurrentConventionLegend(
   curX += arrowW + gapArrow;
   drawHaloLabel(ctx, textRight, curX, y, {
     size: 10.5,
-    color: PALETTE.green,
+    color: theme.green,
     align: 'left',
+    halo: theme.halo,
   });
   ctx.restore();
 }
@@ -361,20 +321,21 @@ export function drawBenchMultimeter(
   const x = cx - w * 0.5;
   const y = cy - h * 0.5;
 
+  const isDark = isCanvasDarkMode();
   ctx.save();
   // Soft contact shadow
-  ctx.fillStyle = 'rgba(15, 25, 40, 0.16)';
+  ctx.fillStyle = isDark ? 'rgba(0, 0, 0, 0.45)' : 'rgba(15, 25, 40, 0.16)';
   ctx.beginPath();
   ctx.roundRect(x + 2.5, y + 3.5, w, h, 6);
   ctx.fill();
 
   // Matte slate instrument bezel
   const bodyGrad = ctx.createLinearGradient(x, y, x, y + h);
-  bodyGrad.addColorStop(0, '#3b4a5e');
-  bodyGrad.addColorStop(0.5, '#273445');
+  bodyGrad.addColorStop(0, isDark ? '#475569' : '#3b4a5e');
+  bodyGrad.addColorStop(0.5, isDark ? '#2e3b4e' : '#273445');
   bodyGrad.addColorStop(1, '#1b2432');
   ctx.fillStyle = bodyGrad;
-  ctx.strokeStyle = '#0f172a';
+  ctx.strokeStyle = isDark ? '#64748b' : '#0f172a';
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, 5.5);
@@ -593,16 +554,19 @@ function drawCylindricalBattery(
     cy + 8
   );
 
+  const theme = getCanvasTheme(isCanvasDarkMode());
   // Polarity signs (- on left steel end, + on right brass collar)
   drawHaloLabel(ctx, '−', x - 11, cy - 11, {
     size: 13,
-    color: PALETTE.blue,
+    color: theme.blue,
     mono: true,
+    halo: theme.halo,
   });
   drawHaloLabel(ctx, '+', capX + capW + 10, cy - 11, {
     size: 13,
-    color: PALETTE.red,
+    color: theme.red,
     mono: true,
+    halo: theme.halo,
   });
 
   // Short-circuit stark red alert badge directly beneath battery
@@ -697,19 +661,22 @@ function drawKnifeSwitch(
     drawGrabAffordance(ctx, x - 4, midY, 24, isHovered);
   }
 
+  const theme = getCanvasTheme(isCanvasDarkMode());
   // Crisp K label
   drawHaloLabel(ctx, 'K', x + 22, midY, {
     size: 12,
-    color: PALETTE.ink,
+    color: theme.ink,
     mono: true,
     align: 'left',
+    halo: theme.halo,
   });
 
   if (showHint) {
     drawHaloLabel(ctx, 'Bấm đóng/mở', x + 16, midY - 42, {
       size: 10.5,
-      color: PALETTE.blueDeep,
+      color: theme.blue,
       align: 'left',
+      halo: theme.halo,
     });
   }
   ctx.restore();
@@ -765,10 +732,12 @@ function drawAxialResistor(
   ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
   ctx.fillRect(x + 4, y + 2.5, width - 8, 3);
 
+  const theme = getCanvasTheme(isCanvasDarkMode());
   drawHaloLabel(ctx, label, cx, cy + 20, {
     size: 10.5,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
     mono: true,
+    halo: theme.halo,
   });
   ctx.restore();
 }
@@ -901,17 +870,20 @@ function drawWireWoundRheostat(
     ctx.stroke();
   }
 
+  const theme = getCanvasTheme(isCanvasDarkMode());
   // Box-free halo labels
   drawHaloLabel(ctx, `R = ${rheostatOhm.toFixed(1)} Ω`, (xStart + xEnd) * 0.5, yCenter + 22, {
     size: 11,
-    color: PALETTE.ink,
+    color: theme.ink,
     mono: true,
+    halo: theme.halo,
   });
 
   if (showHint) {
     drawHaloLabel(ctx, 'Kéo con chạy', wiperX, railY - 24, {
       size: 10.5,
-      color: PALETTE.blueDeep,
+      color: theme.blue,
+      halo: theme.halo,
     });
   }
   ctx.restore();
@@ -923,7 +895,9 @@ export function renderBatteryLabScene(
   state: BatteryRenderState
 ): void {
   const { width, height } = size;
-  drawCircuitsGrid(ctx, width, height);
+  const isDark = state.isDark ?? isCanvasDarkMode();
+  const theme = getCanvasTheme(isDark);
+  drawCircuitsGrid(ctx, width, height, isDark);
 
   const circuit = evaluateBatteryCircuit(state.params);
   const stageTop = 64;
@@ -933,8 +907,8 @@ export function renderBatteryLabScene(
   const geom = getBatteryLabGeometry(size);
   const { loopLeft, loopRight, loopTop, loopBottom, midX, midY } = geom;
 
-  const wireBody = circuit.isShortCircuit ? '#ef4444' : '#64748b';
-  const wireCore = circuit.isShortCircuit ? '#7f1d1d' : '#1e293b';
+  const wireBody = circuit.isShortCircuit ? '#ef4444' : isDark ? '#94a3b8' : '#64748b';
+  const wireCore = circuit.isShortCircuit ? '#7f1d1d' : isDark ? '#334155' : '#1e293b';
   const swTopY = midY - 23;
   const swBotY = midY + 23;
 
@@ -1087,7 +1061,8 @@ export function renderBatteryLabScene(
       loopRight + 16,
       midY - 34,
       11,
-      0
+      0,
+      isDark
     );
     // Lower-left vertical wire pointing UP (+ -> -)
     drawCurrentDirectionArrow(
@@ -1097,12 +1072,13 @@ export function renderBatteryLabScene(
       loopLeft - 16,
       midY + 42,
       -11,
-      0
+      0,
+      isDark
     );
   }
 
   // Compact 1-line legend distinguishing electron drift (- -> +) vs conventional current I (+ -> -)
-  drawCurrentConventionLegend(ctx, midX, loopBottom + 46);
+  drawCurrentConventionLegend(ctx, midX, loopBottom + 46, isDark);
 
   // === RIGHT HALF: LIVE U(I) SCATTER PLOT + OLS REGRESSION ===
   const plotLeft = Math.floor(width * 0.54) + 28;
@@ -1134,26 +1110,30 @@ export function renderBatteryLabScene(
 
   ctx.save();
   // Crisp matte drafting plot frame
-  ctx.fillStyle = '#fcfdfe';
-  ctx.strokeStyle = '#94a3b8';
+  ctx.fillStyle = theme.surface;
+  ctx.strokeStyle = theme.border;
   ctx.lineWidth = 1.1;
-  ctx.fillRect(plotLeft, plotTop, plotW, plotH);
-  ctx.strokeRect(plotLeft + 0.5, plotTop + 0.5, plotW - 1, plotH - 1);
+  ctx.beginPath();
+  ctx.roundRect(plotLeft, plotTop, plotW, plotH, 6);
+  ctx.fill();
+  ctx.stroke();
 
   // Plot title & concise progress cue ("Đã ghi X/5 điểm")
   drawHaloLabel(ctx, 'Đồ thị U(I)', plotLeft, plotTop - 13, {
     size: 12.5,
-    color: PALETTE.ink,
+    color: theme.ink,
     align: 'left',
+    halo: theme.halo,
   });
 
   const recCount = state.recordedPoints.length;
   const progressText = `Đã ghi ${recCount}/${state.maxRecordedPoints} điểm`;
   drawHaloLabel(ctx, progressText, plotRight, plotTop - 13, {
     size: 11,
-    color: recCount >= 2 ? PALETTE.green : PALETTE.muted,
+    color: recCount >= 2 ? theme.green : theme.muted,
     mono: true,
     align: 'right',
+    halo: theme.halo,
   });
 
   // Inner grid lines & ticks (5x5)
@@ -1164,7 +1144,7 @@ export function renderBatteryLabScene(
     const gy = Math.round(plotBottom - frac * plotH) + 0.5;
 
     if (k > 0 && k < 4) {
-      ctx.strokeStyle = '#e2e8f0';
+      ctx.strokeStyle = theme.gridSubtle;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(gx, plotTop);
@@ -1174,7 +1154,7 @@ export function renderBatteryLabScene(
       ctx.stroke();
     }
 
-    ctx.fillStyle = PALETTE.muted;
+    ctx.fillStyle = theme.muted;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillText((iMax * frac).toFixed(2), gx, plotBottom + 6);
@@ -1185,7 +1165,7 @@ export function renderBatteryLabScene(
   }
 
   // Axis names
-  ctx.fillStyle = PALETTE.ink;
+  ctx.fillStyle = theme.ink;
   ctx.font = `600 11px ${FONT_MONO}`;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'top';
@@ -1198,7 +1178,7 @@ export function renderBatteryLabScene(
   if (!circuit.isShortCircuit && circuit.currentA <= iMax) {
     const cx = iToPx(circuit.currentA);
     const cy = uToPx(circuit.terminalVoltageV);
-    ctx.strokeStyle = '#94a3b8';
+    ctx.strokeStyle = theme.axis;
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
@@ -1208,7 +1188,7 @@ export function renderBatteryLabScene(
     ctx.stroke();
     ctx.setLineDash([]);
 
-    drawSphere(ctx, PALETTE.amber, 5, cx, cy);
+    drawSphere(ctx, theme.amber, 5, cx, cy);
   }
 
   // OLS best-fit regression line extending cleanly to U-axis intercept (I = 0)
@@ -1225,7 +1205,7 @@ export function renderBatteryLabScene(
     ctx.rect(plotLeft + 1, plotTop + 1, plotW - 2, plotH - 2);
     ctx.clip();
 
-    ctx.strokeStyle = PALETTE.red;
+    ctx.strokeStyle = theme.red;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
     ctx.moveTo(iToPx(0), uToPx(uAt0));
@@ -1236,13 +1216,13 @@ export function renderBatteryLabScene(
     // U-axis intercept marker for E đo
     if (uAt0 >= 0 && uAt0 <= uMax) {
       const ey = uToPx(uAt0);
-      drawSphere(ctx, PALETTE.red, 5, plotLeft, ey);
+      drawSphere(ctx, theme.red, 5, plotLeft, ey);
       drawHaloLabel(ctx, 'E đo', plotLeft + 10, ey - 12, {
         size: 11,
-        color: PALETTE.red,
+        color: theme.red,
         mono: true,
         align: 'left',
-        halo: 'rgba(252, 253, 254, 0.96)',
+        halo: theme.surface,
       });
     }
 
@@ -1251,20 +1231,22 @@ export function renderBatteryLabScene(
     const boxH = 48;
     const bx = plotRight - boxW - 10;
     const by = plotTop + 10;
-    ctx.fillStyle = 'rgba(252, 253, 254, 0.96)';
-    ctx.strokeStyle = PALETTE.red;
+    ctx.fillStyle = isDark
+      ? 'rgba(25, 30, 41, 0.96)'
+      : 'rgba(252, 253, 254, 0.96)';
+    ctx.strokeStyle = theme.red;
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.roundRect(bx, by, boxW, boxH, 3);
+    ctx.roundRect(bx, by, boxW, boxH, 4);
     ctx.fill();
     ctx.stroke();
 
     ctx.font = `600 11px ${FONT_MONO}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = PALETTE.red;
+    ctx.fillStyle = theme.red;
     ctx.fillText(`E đo = ${ols.emfHatV.toFixed(3)} V`, bx + 10, by + 16);
-    ctx.fillStyle = PALETTE.ink;
+    ctx.fillStyle = theme.ink;
     ctx.fillText(`r đo = ${Math.max(0, ols.rHatOhm).toFixed(2)} Ω`, bx + 10, by + 33);
   }
 
@@ -1273,7 +1255,7 @@ export function renderBatteryLabScene(
     if (pt.iA > iMax || pt.uV > uMax) continue;
     const px = iToPx(pt.iA);
     const py = uToPx(pt.uV);
-    drawSphere(ctx, PALETTE.blue, 4.8, px, py);
+    drawSphere(ctx, theme.blue, 4.8, px, py);
   }
 
   ctx.restore();

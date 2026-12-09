@@ -1,16 +1,22 @@
 import type { CanvasSize } from '../../types/lab.types';
 import {
   evaluateComponent,
+  PTC_CURIE_TEMP_C,
+  PTC_GRAIN_BOUNDARIES,
   type ComponentKind,
   type LatticeState,
+  type PtcLatticeState,
   type SemiconductorLatticeState,
 } from '../../physics/circuits.physics';
 import {
   drawHaloLabel,
   drawMetalCasing,
   drawSphere,
+  getCanvasTheme,
+  isCanvasDarkMode,
   PALETTE,
   strokeShadedTube,
+  type CanvasTheme,
 } from '../../render/materials';
 import {
   drawBenchMultimeter,
@@ -28,6 +34,8 @@ export interface CharacteristicRenderState {
   showMicroscopic: boolean;
   lattice: LatticeState;
   semiconductorLattice: SemiconductorLatticeState;
+  ptcLattice: PtcLatticeState;
+  isDark?: boolean;
 }
 
 const FONT_UI = '"Be Vietnam Pro", system-ui, sans-serif';
@@ -119,10 +127,12 @@ function drawOhmicResistor(
   ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
   ctx.fillRect(x + 5, y + 3, w - 10, 3.5);
 
+  const theme = getCanvasTheme(isCanvasDarkMode());
   drawHaloLabel(ctx, 'R = 12 Ω', cx, cy + 23, {
     size: 11,
-    color: PALETTE.ink,
+    color: theme.ink,
     mono: true,
+    halo: theme.halo,
   });
   ctx.restore();
 }
@@ -222,6 +232,7 @@ function drawIncandescentBulb(
     bulbCy,
     globeR + 4
   );
+  const isDark = isCanvasDarkMode();
   if (uNorm > 0.08) {
     glassGrad.addColorStop(
       0,
@@ -231,7 +242,11 @@ function drawIncandescentBulb(
       0.55,
       `rgba(251, 191, 36, ${(0.08 + brightness * 0.34).toFixed(3)})`
     );
-    glassGrad.addColorStop(1, 'rgba(226, 232, 240, 0.34)');
+    glassGrad.addColorStop(1, isDark ? 'rgba(148, 163, 184, 0.22)' : 'rgba(226, 232, 240, 0.34)');
+  } else if (isDark) {
+    glassGrad.addColorStop(0, 'rgba(71, 85, 105, 0.42)');
+    glassGrad.addColorStop(0.75, 'rgba(51, 65, 85, 0.34)');
+    glassGrad.addColorStop(1, 'rgba(148, 163, 184, 0.25)');
   } else {
     glassGrad.addColorStop(0, 'rgba(255, 255, 255, 0.75)');
     glassGrad.addColorStop(0.75, 'rgba(226, 232, 240, 0.45)');
@@ -283,12 +298,12 @@ function drawIncandescentBulb(
 
   // Crisp glass globe contour
   traceBulbGlobe();
-  ctx.strokeStyle = '#475569';
+  ctx.strokeStyle = isDark ? '#94a3b8' : '#475569';
   ctx.lineWidth = 1.35;
   ctx.stroke();
 
   // Curved upper-left specular glass reflection crescent
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.88)';
+  ctx.strokeStyle = isDark ? 'rgba(255, 255, 255, 0.48)' : 'rgba(255, 255, 255, 0.88)';
   ctx.lineWidth = 2.6;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -332,23 +347,27 @@ function drawIncandescentBulb(
   ctx.closePath();
   ctx.fill();
 
+  const theme = getCanvasTheme(isDark);
   drawHaloLabel(ctx, 'Đèn sợi đốt', cx, baseTop + baseH + 14, {
     size: 10.5,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
+    halo: theme.halo,
   });
   ctx.restore();
 }
 
 /**
- * Realistic dark ceramic disc NTC thermistor immersed in a laboratory glass beaker of water.
- * Water tint shifts smoothly from cool icy blue (5 C) to warm amber + rising steam wisps (80 C).
+ * Realistic ceramic disc NTC (glossy black) or PTC (blue-grey BaTiO3 ceramic) thermistor
+ * immersed in a laboratory glass beaker of water with thermometer & rising steam.
  */
-function drawNtcBeaker(
+function drawThermistorBeaker(
   ctx: CanvasRenderingContext2D,
   cx: number,
   wireY: number,
   tempC: number,
-  phase: number
+  phase: number,
+  variant: 'ntc' | 'ptc',
+  theme: CanvasTheme
 ): void {
   const tNorm = Math.max(0, Math.min(1, (tempC - 5) / 75));
   const bkW = 78;
@@ -451,16 +470,31 @@ function drawNtcBeaker(
   ctx.lineTo(discX + 4, discY - 6);
   ctx.stroke();
 
-  // Realistic glossy dark ceramic disc NTC thermistor submerged in water
-  drawSphere(ctx, '#1e293b', 10.5, discX, discY);
-  ctx.fillStyle = '#e2e8f0';
-  ctx.font = `700 7.5px ${FONT_MONO}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('NTC', discX, discY + 0.5);
+  // Realistic ceramic disc thermistor submerged in water:
+  // NTC = glossy dark charcoal disc; PTC = cool blue-grey BaTiO3 ceramic disc with crisp rim
+  if (variant === 'ptc') {
+    drawSphere(ctx, '#47697e', 11.2, discX, discY);
+    ctx.strokeStyle = theme.isDark ? '#cbd5e1' : '#334155';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.arc(discX, discY, 11.2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `700 7.5px ${FONT_MONO}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('PTC', discX, discY + 0.5);
+  } else {
+    drawSphere(ctx, '#1e293b', 10.5, discX, discY);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = `700 7.5px ${FONT_MONO}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('NTC', discX, discY + 0.5);
+  }
 
   // Borosilicate glass beaker wall contour & flared pouring rim
-  ctx.strokeStyle = '#475569';
+  ctx.strokeStyle = theme.isDark ? '#94a3b8' : '#475569';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   ctx.moveTo(bx - 3, by);
@@ -474,7 +508,9 @@ function drawNtcBeaker(
   ctx.stroke();
 
   // Graduated beaker scale ticks + vertical specular highlight
-  ctx.strokeStyle = 'rgba(71, 85, 105, 0.5)';
+  ctx.strokeStyle = theme.isDark
+    ? 'rgba(148, 163, 184, 0.45)'
+    : 'rgba(71, 85, 105, 0.5)';
   ctx.lineWidth = 1;
   for (let i = 1; i <= 3; i++) {
     const ty = by + bkH - i * 11;
@@ -483,7 +519,9 @@ function drawNtcBeaker(
     ctx.lineTo(bx + (i === 2 ? 15 : 11), ty);
     ctx.stroke();
   }
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+  ctx.strokeStyle = theme.isDark
+    ? 'rgba(255, 255, 255, 0.42)'
+    : 'rgba(255, 255, 255, 0.72)';
   ctx.lineWidth = 2.2;
   ctx.lineCap = 'round';
   ctx.beginPath();
@@ -491,10 +529,20 @@ function drawNtcBeaker(
   ctx.lineTo(bx + 5, by + bkH - 8);
   ctx.stroke();
 
-  drawHaloLabel(ctx, `NTC · ${tempC.toFixed(0)} °C`, cx, by + bkH + 14, {
+  const tag = variant === 'ptc' ? 'PTC' : 'NTC';
+  const warmLabelCol =
+    variant === 'ptc' && tempC >= PTC_CURIE_TEMP_C
+      ? theme.isDark
+        ? '#e879f9'
+        : '#a21caf'
+      : tNorm > 0.6
+        ? theme.amber
+        : theme.inkSoft;
+  drawHaloLabel(ctx, `${tag} · ${tempC.toFixed(0)} °C`, cx, by + bkH + 14, {
     size: 10.5,
-    color: tNorm > 0.6 ? '#c2410c' : PALETTE.inkSoft,
+    color: warmLabelCol,
     mono: true,
+    halo: theme.halo,
   });
   ctx.restore();
 }
@@ -529,29 +577,32 @@ function drawDcPowerSupply(
   ctx.lineTo(kx + Math.cos(knobAng) * 6.5, ky + Math.sin(knobAng) * 6.5);
   ctx.stroke();
 
-  // Crisp voltage label
-  ctx.fillStyle = PALETTE.ink;
+  // Crisp dark laser-etched voltage label on brushed aluminum faceplate
+  ctx.fillStyle = '#0f172a';
   ctx.font = `700 10.5px ${FONT_MONO}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(`${voltageV.toFixed(1)} V`, x + 68, cy - 4);
-  ctx.fillStyle = PALETTE.muted;
+  ctx.fillStyle = '#334155';
   ctx.font = `600 9px ${FONT_UI}`;
   ctx.fillText('Nguồn DC', x + 68, cy + 8);
 
+  const theme = getCanvasTheme(isCanvasDarkMode());
   // Red (+) on left & Blue (-) on right so conventional current I flows clockwise (+ -> -)
   // and electrons e- drift counter-clockwise (- -> +), matching Đo Pin & microscopic lattice
   drawSphere(ctx, PALETTE.red, 4.4, x, cy);
   drawSphere(ctx, PALETTE.blue, 4.4, x + w, cy);
   drawHaloLabel(ctx, '+', x - 11, cy - 11, {
     size: 12,
-    color: PALETTE.red,
+    color: theme.red,
     mono: true,
+    halo: theme.halo,
   });
   drawHaloLabel(ctx, '−', x + w + 11, cy - 11, {
     size: 12,
-    color: PALETTE.blue,
+    color: theme.blue,
     mono: true,
+    halo: theme.halo,
   });
   ctx.restore();
 }
@@ -568,38 +619,39 @@ function drawMicroscopicLattice(
   w: number,
   h: number,
   lattice: LatticeState,
-  agitation: number
+  agitation: number,
+  theme: CanvasTheme
 ): void {
   ctx.save();
   // Brushed matte chamber frame
-  ctx.fillStyle = '#fcfdfe';
-  ctx.strokeStyle = '#94a3b8';
+  ctx.fillStyle = theme.surface;
+  ctx.strokeStyle = theme.border;
   ctx.lineWidth = 1.1;
   ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 4);
+  ctx.roundRect(x, y, w, h, 6);
   ctx.fill();
   ctx.stroke();
 
   // Header strip
-  ctx.fillStyle = '#f1f5f9';
+  ctx.fillStyle = theme.surfaceMuted;
   ctx.beginPath();
-  ctx.roundRect(x + 1, y + 1, w - 2, 26, [3, 3, 0, 0]);
+  ctx.roundRect(x + 1, y + 1, w - 2, 26, [5, 5, 0, 0]);
   ctx.fill();
 
-  ctx.strokeStyle = '#cbd5e1';
+  ctx.strokeStyle = theme.border;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(x, y + 27.5);
   ctx.lineTo(x + w, y + 27.5);
   ctx.stroke();
 
-  ctx.fillStyle = PALETTE.ink;
+  ctx.fillStyle = theme.ink;
   ctx.font = `600 11px ${FONT_UI}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('Mạng tinh thể kim loại', x + 10, y + 14.5);
 
-  ctx.fillStyle = PALETTE.muted;
+  ctx.fillStyle = theme.muted;
   ctx.font = `500 10px ${FONT_UI}`;
   ctx.textAlign = 'right';
   ctx.fillText('Ion dương (+)  ·  Electron tự do (e⁻)', x + w - 10, y + 14.5);
@@ -703,40 +755,41 @@ function drawSemiconductorLattice(
   h: number,
   semi: SemiconductorLatticeState,
   ntcTempC: number,
-  voltageV: number
+  voltageV: number,
+  theme: CanvasTheme
 ): void {
   const tNorm = Math.max(0, Math.min(1, (ntcTempC - 5) / 75));
 
   ctx.save();
   // Clean matte chamber frame
-  ctx.fillStyle = '#fcfdfe';
-  ctx.strokeStyle = '#94a3b8';
+  ctx.fillStyle = theme.surface;
+  ctx.strokeStyle = theme.border;
   ctx.lineWidth = 1.1;
   ctx.beginPath();
-  ctx.roundRect(x, y, w, h, 4);
+  ctx.roundRect(x, y, w, h, 6);
   ctx.fill();
   ctx.stroke();
 
   // Header strip
-  ctx.fillStyle = '#f1f5f9';
+  ctx.fillStyle = theme.surfaceMuted;
   ctx.beginPath();
-  ctx.roundRect(x + 1, y + 1, w - 2, 26, [3, 3, 0, 0]);
+  ctx.roundRect(x + 1, y + 1, w - 2, 26, [5, 5, 0, 0]);
   ctx.fill();
 
-  ctx.strokeStyle = '#cbd5e1';
+  ctx.strokeStyle = theme.border;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(x, y + 27.5);
   ctx.lineTo(x + w, y + 27.5);
   ctx.stroke();
 
-  ctx.fillStyle = PALETTE.ink;
+  ctx.fillStyle = theme.ink;
   ctx.font = `600 11px ${FONT_UI}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.fillText('Mạng tinh thể bán dẫn (NTC)', x + 10, y + 14.5);
 
-  ctx.fillStyle = PALETTE.muted;
+  ctx.fillStyle = theme.muted;
   ctx.font = `500 10px ${FONT_UI}`;
   ctx.textAlign = 'right';
   ctx.fillText('Electron tự do (e⁻)  ·  Lỗ trống (+)', x + w - 10, y + 14.5);
@@ -797,11 +850,11 @@ function drawSemiconductorLattice(
     }
   }
 
-  // Neutral semiconductor atoms (3D shaded cool pale slate-blue spheres)
+  // Neutral semiconductor atoms (3D shaded cool slate spheres)
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       const p = atomPos[r][c];
-      drawSphere(ctx, '#94a3b8', 8.6, p.x, p.y);
+      drawSphere(ctx, theme.isDark ? '#64748b' : '#94a3b8', 8.6, p.x, p.y);
     }
   }
 
@@ -812,8 +865,10 @@ function drawSemiconductorLattice(
     const hy = innerY + hCarrier.y * innerH;
 
     // Hollow translucent orange-red ring representing positive vacancy (hole)
-    ctx.fillStyle = 'rgba(255, 247, 237, 0.88)';
-    ctx.strokeStyle = '#ea580c';
+    ctx.fillStyle = theme.isDark
+      ? 'rgba(30, 41, 59, 0.92)'
+      : 'rgba(255, 247, 237, 0.88)';
+    ctx.strokeStyle = theme.isDark ? '#fb923c' : '#ea580c';
     ctx.lineWidth = 1.9;
     ctx.beginPath();
     ctx.arc(hx, hy, 5.2, 0, Math.PI * 2);
@@ -821,7 +876,7 @@ function drawSemiconductorLattice(
     ctx.stroke();
 
     // Crisp orange-red + glyph inside hollow hole
-    ctx.strokeStyle = '#c2410c';
+    ctx.strokeStyle = theme.isDark ? '#fdba74' : '#c2410c';
     ctx.lineWidth = 1.45;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -852,13 +907,188 @@ function drawSemiconductorLattice(
   if (voltageV > 0.1) {
     drawHaloLabel(ctx, '+', x + 9, innerY + innerH * 0.5, {
       size: 11,
-      color: PALETTE.red,
+      color: theme.red,
       mono: true,
+      halo: theme.surface,
     });
     drawHaloLabel(ctx, '−', x + w - 9, innerY + innerH * 0.5, {
       size: 11,
-      color: PALETTE.blue,
+      color: theme.blue,
       mono: true,
+      halo: theme.surface,
+    });
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Microscopic Polycrystalline Semiconductor Inset for PTC Thermistor:
+ * Crystal grains separated by 3 vertical grain boundaries.
+ * Below ~45 °C the boundaries are thin & transparent so free electrons flow freely;
+ * above 45..80 °C orange-red potential barriers thicken sharply and reflect most electrons.
+ */
+function drawPtcLattice(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  ptc: PtcLatticeState,
+  voltageV: number,
+  theme: CanvasTheme
+): void {
+  const barrier = ptc.barrierStrength;
+
+  ctx.save();
+  // Clean matte chamber frame
+  ctx.fillStyle = theme.surface;
+  ctx.strokeStyle = theme.border;
+  ctx.lineWidth = 1.1;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, h, 6);
+  ctx.fill();
+  ctx.stroke();
+
+  // Header strip
+  ctx.fillStyle = theme.surfaceMuted;
+  ctx.beginPath();
+  ctx.roundRect(x + 1, y + 1, w - 2, 26, [5, 5, 0, 0]);
+  ctx.fill();
+
+  ctx.strokeStyle = theme.border;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x, y + 27.5);
+  ctx.lineTo(x + w, y + 27.5);
+  ctx.stroke();
+
+  ctx.fillStyle = theme.ink;
+  ctx.font = `600 11px ${FONT_UI}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Mạng bán dẫn PTC', x + 10, y + 14.5);
+
+  ctx.fillStyle = theme.muted;
+  ctx.font = `500 10px ${FONT_UI}`;
+  ctx.textAlign = 'right';
+  ctx.fillText('Hạt tải tự do  ·  Hàng rào biên hạt', x + w - 10, y + 14.5);
+
+  const innerX = x + 16;
+  const innerY = y + 32;
+  const innerW = w - 32;
+  const innerH = h - 38;
+
+  ctx.beginPath();
+  ctx.rect(innerX - 8, innerY - 2, innerW + 16, innerH + 4);
+  ctx.clip();
+
+  // Alternating crystal grain domains + subtle crystalline lattice dots
+  const edges = [0, ...PTC_GRAIN_BOUNDARIES, 1];
+  for (let d = 0; d < edges.length - 1; d++) {
+    const gx0 = innerX + edges[d] * innerW;
+    const gw = (edges[d + 1] - edges[d]) * innerW;
+    if (d % 2 === 1) {
+      ctx.fillStyle = theme.isDark
+        ? 'rgba(56, 189, 248, 0.045)'
+        : 'rgba(14, 116, 144, 0.04)';
+      ctx.fillRect(gx0, innerY, gw, innerH);
+    }
+
+    // Subtle grain lattice reference nodes
+    ctx.fillStyle = theme.isDark
+      ? 'rgba(148, 163, 184, 0.22)'
+      : 'rgba(100, 116, 139, 0.22)';
+    const cols = 2;
+    const rows = 3;
+    for (let r = 0; r < rows; r++) {
+      const ny = innerY + ((r + 0.5) / rows) * innerH;
+      for (let c = 0; c < cols; c++) {
+        const nx = gx0 + ((c + 0.5) / cols) * gw;
+        ctx.beginPath();
+        ctx.arc(nx, ny, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+
+  // Vertical Grain Boundaries -> thicken into orange-red potential barriers above ~45 °C
+  for (let b = 0; b < PTC_GRAIN_BOUNDARIES.length; b++) {
+    const bx = innerX + PTC_GRAIN_BOUNDARIES[b] * innerW;
+
+    if (barrier < 0.06) {
+      // Cold state: thin, nearly transparent grain seam
+      ctx.strokeStyle = theme.isDark
+        ? 'rgba(148, 163, 184, 0.36)'
+        : 'rgba(100, 116, 139, 0.38)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(bx, innerY + 2);
+      ctx.lineTo(bx, innerY + innerH - 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      // Heated state: growing orange-red potential barrier wall blocking free electrons
+      const barW = 3 + barrier * 13;
+      const barGrad = ctx.createLinearGradient(bx - barW * 0.5, 0, bx + barW * 0.5, 0);
+      const peakAlpha = (0.28 + barrier * 0.64).toFixed(3);
+      const edgeAlpha = (0.08 + barrier * 0.24).toFixed(3);
+      barGrad.addColorStop(0, `rgba(249, 115, 22, ${edgeAlpha})`);
+      barGrad.addColorStop(0.5, `rgba(220, 38, 38, ${peakAlpha})`);
+      barGrad.addColorStop(1, `rgba(249, 115, 22, ${edgeAlpha})`);
+      ctx.fillStyle = barGrad;
+      ctx.fillRect(bx - barW * 0.5, innerY + 2, barW, innerH - 4);
+
+      // Crisp inner barrier ridge
+      ctx.strokeStyle = theme.isDark
+        ? `rgba(251, 146, 60, ${(0.45 + barrier * 0.5).toFixed(2)})`
+        : `rgba(194, 65, 12, ${(0.45 + barrier * 0.5).toFixed(2)})`;
+      ctx.lineWidth = 1.5 + barrier * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(bx, innerY + 2);
+      ctx.lineTo(bx, innerY + innerH - 2);
+      ctx.stroke();
+    }
+  }
+
+  // Free electrons drifting leftward (- -> +), flashing amber-red when reflected off heated barriers
+  for (let i = 0; i < ptc.electrons.length; i++) {
+    const e = ptc.electrons[i];
+    const ex = innerX + e.x * innerW;
+    const ey = innerY + e.y * innerH;
+
+    if (e.bounceFlash > 0.06) {
+      ctx.strokeStyle = `rgba(249, 115, 22, ${(e.bounceFlash * 0.85).toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(ex, ey, 6.2 + (1 - e.bounceFlash) * 4.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    drawSphere(ctx, PALETTE.blue, 4.7, ex, ey);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.25;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(ex - 2.1, ey);
+    ctx.lineTo(ex + 2.1, ey);
+    ctx.stroke();
+  }
+
+  // Subtle terminal polarity cues on left (+) and right (-) edges when U > 0
+  if (voltageV > 0.1) {
+    drawHaloLabel(ctx, '+', x + 9, innerY + innerH * 0.5, {
+      size: 11,
+      color: theme.red,
+      mono: true,
+      halo: theme.surface,
+    });
+    drawHaloLabel(ctx, '−', x + w - 9, innerY + innerH * 0.5, {
+      size: 11,
+      color: theme.blue,
+      mono: true,
+      halo: theme.surface,
     });
   }
 
@@ -871,7 +1101,9 @@ export function renderCharacteristicScene(
   state: CharacteristicRenderState
 ): void {
   const { width, height } = size;
-  drawCircuitsGrid(ctx, width, height);
+  const isDark = state.isDark ?? isCanvasDarkMode();
+  const theme = getCanvasTheme(isDark);
+  drawCircuitsGrid(ctx, width, height, isDark);
 
   const evalRes = evaluateComponent(state.component, state.voltageV, state.ntcTempC);
   const stageTop = 64;
@@ -939,8 +1171,8 @@ export function renderCharacteristicScene(
       ctx.lineTo(midX + 42, loopTop);
     },
     5.0,
-    '#64748b',
-    '#1e293b'
+    isDark ? '#94a3b8' : '#64748b',
+    isDark ? '#334155' : '#1e293b'
   );
 
   drawSphere(ctx, PALETTE.red, 4.0, vX1, loopTop);
@@ -991,8 +1223,10 @@ export function renderCharacteristicScene(
     drawOhmicResistor(ctx, midX, loopTop);
   } else if (state.component === 'bulb') {
     drawIncandescentBulb(ctx, midX, loopTop, state.voltageV, evalRes.brightness);
+  } else if (state.component === 'ptc') {
+    drawThermistorBeaker(ctx, midX, loopTop, state.ntcTempC, state.electronPhase, 'ptc', theme);
   } else {
-    drawNtcBeaker(ctx, midX, loopTop, state.ntcTempC, state.electronPhase);
+    drawThermistorBeaker(ctx, midX, loopTop, state.ntcTempC, state.electronPhase, 'ntc', theme);
   }
 
   // 6. Brushed-Metal Variable DC Power Supply on bottom branch
@@ -1008,7 +1242,8 @@ export function renderCharacteristicScene(
       loopLeft - 16,
       midY - 26,
       -11,
-      0
+      0,
+      isDark
     );
     // Upper-right vertical wire pointing DOWN (+ -> -)
     drawCurrentDirectionArrow(
@@ -1018,14 +1253,15 @@ export function renderCharacteristicScene(
       loopRight + 16,
       midY - 32,
       11,
-      0
+      0,
+      isDark
     );
   }
 
   // Compact 1-line legend contrasting electron drift vs conventional current I
-  drawCurrentConventionLegend(ctx, midX, loopBottom + 32);
+  drawCurrentConventionLegend(ctx, midX, loopBottom + 32, isDark);
 
-  // 7. Optional 3D Microscopic Lattice Inset (Metal Lattice for R/Bulb, Semiconductor Lattice for NTC)
+  // 7. Optional 3D Microscopic Lattice Inset (Metal / NTC Semiconductor / PTC Grain Boundaries)
   if (state.showMicroscopic) {
     const latY = Math.max(loopBottom + 46, stageTop + circuitZoneH + 14);
     const latH = Math.max(134, stageBottom - latY);
@@ -1038,7 +1274,19 @@ export function renderCharacteristicScene(
         latH,
         state.semiconductorLattice,
         state.ntcTempC,
-        state.voltageV
+        state.voltageV,
+        theme
+      );
+    } else if (state.component === 'ptc') {
+      drawPtcLattice(
+        ctx,
+        leftMargin,
+        latY,
+        leftBoxW,
+        latH,
+        state.ptcLattice,
+        state.voltageV,
+        theme
       );
     } else {
       drawMicroscopicLattice(
@@ -1048,12 +1296,13 @@ export function renderCharacteristicScene(
         leftBoxW,
         latH,
         state.lattice,
-        evalRes.latticeAgitation
+        evalRes.latticeAgitation,
+        theme
       );
     }
   }
 
-  // === RIGHT HALF: LIVE I-U (or R-t° for NTC) CHARACTERISTIC GRAPH ===
+  // === RIGHT HALF: LIVE I-U (or R-t° for NTC/PTC) CHARACTERISTIC GRAPH ===
   const plotLeft = Math.floor(width * 0.54) + 28;
   const plotRight = width - 26;
   const plotTop = stageTop + 26;
@@ -1062,28 +1311,41 @@ export function renderCharacteristicScene(
   const plotH = Math.max(200, plotBottom - plotTop);
 
   ctx.save();
-  ctx.fillStyle = '#fcfdfe';
-  ctx.strokeStyle = '#94a3b8';
+  ctx.fillStyle = theme.surface;
+  ctx.strokeStyle = theme.border;
   ctx.lineWidth = 1.1;
-  ctx.fillRect(plotLeft, plotTop, plotW, plotH);
-  ctx.strokeRect(plotLeft + 0.5, plotTop + 0.5, plotW - 1, plotH - 1);
+  ctx.beginPath();
+  ctx.roundRect(plotLeft, plotTop, plotW, plotH, 6);
+  ctx.fill();
+  ctx.stroke();
 
   const isNtc = state.component === 'ntc';
-  const title = isNtc
-    ? 'Đường đặc trưng R(t°)'
-    : state.component === 'bulb'
-      ? 'Đường đặc tuyến I–U (Đèn sợi đốt)'
-      : 'Đường đặc tuyến I–U (Điện trở thuần)';
+  const isPtc = state.component === 'ptc';
+  const isThermistor = isNtc || isPtc;
+  const title = isPtc
+    ? 'Đường đặc trưng R(t°) — PTC'
+    : isNtc
+      ? 'Đường đặc trưng R(t°) — NTC'
+      : state.component === 'bulb'
+        ? 'Đường đặc tuyến I–U (Đèn sợi đốt)'
+        : 'Đường đặc tuyến I–U (Điện trở thuần)';
 
   drawHaloLabel(ctx, title, plotLeft, plotTop - 13, {
     size: 12.5,
-    color: PALETTE.ink,
+    color: theme.ink,
     align: 'left',
+    halo: theme.halo,
   });
 
-  const xMin = isNtc ? 5 : 0;
-  const xMax = isNtc ? 80 : 12;
-  const yMax = isNtc ? 100 : state.component === 'bulb' ? 0.45 : 1.1;
+  const xMin = isThermistor ? 5 : 0;
+  const xMax = isThermistor ? 80 : 12;
+  const yMax = isPtc
+    ? 160
+    : isNtc
+      ? 100
+      : state.component === 'bulb'
+        ? 0.45
+        : 1.1;
 
   const xToPx = (xv: number) => plotLeft + ((xv - xMin) / (xMax - xMin)) * plotW;
   const yToPx = (yv: number) =>
@@ -1097,7 +1359,7 @@ export function renderCharacteristicScene(
     const gy = Math.round(plotBottom - frac * plotH) + 0.5;
 
     if (k > 0 && k < 4) {
-      ctx.strokeStyle = '#e2e8f0';
+      ctx.strokeStyle = theme.gridSubtle;
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(gx, plotTop);
@@ -1109,30 +1371,55 @@ export function renderCharacteristicScene(
 
     const xTickVal = xMin + (xMax - xMin) * frac;
     const yTickVal = yMax * frac;
-    ctx.fillStyle = PALETTE.muted;
+    ctx.fillStyle = theme.muted;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillText(xTickVal.toFixed(0), gx, plotBottom + 6);
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
-    ctx.fillText(isNtc ? yTickVal.toFixed(0) : yTickVal.toFixed(2), plotLeft - 7, gy);
+    ctx.fillText(isThermistor ? yTickVal.toFixed(0) : yTickVal.toFixed(2), plotLeft - 7, gy);
+  }
+
+  // Subtle vertical phase-transition threshold line at 45 °C for PTC
+  if (isPtc) {
+    const tcX = xToPx(PTC_CURIE_TEMP_C);
+    ctx.strokeStyle = isDark
+      ? 'rgba(232, 121, 249, 0.35)'
+      : 'rgba(162, 28, 175, 0.28)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.moveTo(tcX, plotTop + 22);
+    ctx.lineTo(tcX, plotBottom);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    drawHaloLabel(ctx, '45 °C', tcX, plotTop + 14, {
+      size: 9.8,
+      color: isDark ? '#e879f9' : '#a21caf',
+      mono: true,
+      halo: theme.surface,
+    });
   }
 
   // Axis labels
-  ctx.fillStyle = PALETTE.ink;
+  ctx.fillStyle = theme.ink;
   ctx.font = `600 11px ${FONT_MONO}`;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'top';
-  ctx.fillText(isNtc ? 't (°C)' : 'U (V)', plotRight, plotBottom + 20);
+  ctx.fillText(isThermistor ? 't (°C)' : 'U (V)', plotRight, plotBottom + 20);
   ctx.textAlign = 'left';
   ctx.textBaseline = 'bottom';
-  ctx.fillText(isNtc ? 'R (Ω)' : 'I (A)', plotLeft + 8, plotTop + 17);
+  ctx.fillText(isThermistor ? 'R (Ω)' : 'I (A)', plotLeft + 8, plotTop + 17);
 
-  const curveColor = isNtc
-    ? PALETTE.red
-    : state.component === 'bulb'
-      ? PALETTE.amber
-      : PALETTE.blue;
+  const curveColor = isPtc
+    ? isDark
+      ? '#e879f9'
+      : '#a21caf'
+    : isNtc
+      ? theme.red
+      : state.component === 'bulb'
+        ? theme.amber
+        : theme.blue;
 
   // Faint full characteristic guide curve
   ctx.strokeStyle = curveColor;
@@ -1143,11 +1430,11 @@ export function renderCharacteristicScene(
   const steps = 120;
   for (let s = 0; s <= steps; s++) {
     const xv = xMin + (s / steps) * (xMax - xMin);
-    const ev = isNtc
-      ? evaluateComponent('ntc', state.voltageV, xv)
+    const ev = isThermistor
+      ? evaluateComponent(state.component, state.voltageV, xv)
       : evaluateComponent(state.component, xv, state.ntcTempC);
     const px = xToPx(xv);
-    const py = yToPx(isNtc ? ev.resistanceOhm : ev.currentA);
+    const py = yToPx(isThermistor ? ev.resistanceOhm : ev.currentA);
     if (s === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   }
@@ -1155,9 +1442,9 @@ export function renderCharacteristicScene(
   ctx.setLineDash([]);
   ctx.globalAlpha = 1;
 
-  // Solid traced segment up to current U (or current t for NTC)
-  const curXVal = isNtc ? state.ntcTempC : state.voltageV;
-  const curYVal = isNtc ? evalRes.resistanceOhm : evalRes.currentA;
+  // Solid traced segment up to current U (or current t for NTC/PTC)
+  const curXVal = isThermistor ? state.ntcTempC : state.voltageV;
+  const curYVal = isThermistor ? evalRes.resistanceOhm : evalRes.currentA;
 
   ctx.strokeStyle = curveColor;
   ctx.lineWidth = 2.6;
@@ -1165,11 +1452,11 @@ export function renderCharacteristicScene(
   const activeSteps = 90;
   for (let s = 0; s <= activeSteps; s++) {
     const xv = xMin + (s / activeSteps) * (curXVal - xMin);
-    const ev = isNtc
-      ? evaluateComponent('ntc', state.voltageV, xv)
+    const ev = isThermistor
+      ? evaluateComponent(state.component, state.voltageV, xv)
       : evaluateComponent(state.component, xv, state.ntcTempC);
     const px = xToPx(xv);
-    const py = yToPx(isNtc ? ev.resistanceOhm : ev.currentA);
+    const py = yToPx(isThermistor ? ev.resistanceOhm : ev.currentA);
     if (s === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   }
@@ -1178,7 +1465,7 @@ export function renderCharacteristicScene(
   // Dashed projection lines + 3D operating point sphere
   const dotX = xToPx(curXVal);
   const dotY = yToPx(curYVal);
-  ctx.strokeStyle = '#94a3b8';
+  ctx.strokeStyle = theme.axis;
   ctx.lineWidth = 1;
   ctx.setLineDash([3, 3]);
   ctx.beginPath();
@@ -1191,7 +1478,7 @@ export function renderCharacteristicScene(
   drawSphere(ctx, curveColor, 6, dotX, dotY);
 
   // Live point coordinate badge in plot corner
-  const badgeText = isNtc
+  const badgeText = isThermistor
     ? `t = ${state.ntcTempC.toFixed(0)} °C  ·  R = ${evalRes.resistanceOhm.toFixed(1)} Ω`
     : `U = ${state.voltageV.toFixed(1)} V  ·  I = ${evalRes.currentA.toFixed(2)} A`;
   ctx.font = `600 11px ${FONT_MONO}`;
@@ -1199,14 +1486,16 @@ export function renderCharacteristicScene(
   const bW = btw + 18;
   const bX = plotRight - bW - 10;
   const bY = plotTop + 10;
-  ctx.fillStyle = 'rgba(252, 253, 254, 0.96)';
-  ctx.strokeStyle = '#94a3b8';
+  ctx.fillStyle = isDark
+    ? 'rgba(25, 30, 41, 0.96)'
+    : 'rgba(252, 253, 254, 0.96)';
+  ctx.strokeStyle = theme.border;
   ctx.lineWidth = 1.1;
   ctx.beginPath();
-  ctx.roundRect(bX, bY, bW, 24, 3);
+  ctx.roundRect(bX, bY, bW, 24, 4);
   ctx.fill();
   ctx.stroke();
-  ctx.fillStyle = PALETTE.ink;
+  ctx.fillStyle = theme.ink;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(badgeText, bX + bW * 0.5, bY + 12.5);

@@ -3,7 +3,11 @@ import { ControlPanel } from '../../components/ControlPanel';
 import { PlaybackBar } from '../../components/PlaybackBar';
 import { Slider } from '../../components/Slider';
 import { Toggle } from '../../components/Toggle';
+import { ZoomControls } from '../../components/ZoomControls';
+import { useTheme } from '../../contexts/ThemeContext';
 import { usePhysicsCanvas } from '../../hooks/usePhysicsCanvas';
+
+const WAVES_SPEED_PRESETS = [0.05, 0.1, 0.25, 0.5, 1];
 import {
   analyzeStandingWave,
   STANDING_STRING_LENGTH_CM,
@@ -32,7 +36,7 @@ interface WavesLabProps {
   isPanelOpen: boolean;
 }
 
-const HARMONICS = [1, 2, 3, 4] as const;
+const HARMONICS = [1, 2, 3, 4, 6, 8] as const;
 
 const TRANSVERSE_FREQ_PRESETS = [
   { label: '0,5 Hz', value: 0.5 },
@@ -42,6 +46,7 @@ const TRANSVERSE_FREQ_PRESETS = [
 ] as const;
 
 export function WavesLab({ isPanelOpen }: WavesLabProps) {
+  const { isDark } = useTheme();
   const [subMode, setSubMode] = useState<WaveSubMode>('transverse');
 
   // Sub-mode 1: Transverse wave params & toggles
@@ -62,7 +67,9 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
 
   // Sub-mode 3: Standing wave params & toggles
   const [boundary, setBoundary] = useState<BoundaryType>('fixed-fixed');
-  const [standFreq, setStandFreq] = useState(1.5); // n = 3 for fixed-fixed
+  const [standFreq, setStandFreq] = useState(() =>
+    standingHarmonicFrequency(3, 'fixed-fixed')
+  ); // n = 3 (9.0 Hz)
   const [standAmp, setStandAmp] = useState(6.0);
   const [showIncident, setShowIncident] = useState(false);
   const [showReflected, setShowReflected] = useState(false);
@@ -77,6 +84,9 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
   // Mutable simulation time in ref (decoupled from React render)
   const timeRef = useRef(0);
   const isPlayingMirrorRef = useRef(true);
+  const speedMultiplierRef = useRef(1);
+  const isDarkRef = useRef(isDark);
+  isDarkRef.current = isDark;
 
   const subModeRef = useRef<WaveSubMode>(subMode);
   subModeRef.current = subMode;
@@ -146,11 +156,15 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
     showIncident,
     showReflected,
     showNodesAntinodes,
+    speedMultiplier: 1,
+    isDark,
   });
   standOptionsRef.current = {
     showIncident,
     showReflected,
     showNodesAntinodes,
+    speedMultiplier: speedMultiplierRef.current,
+    isDark,
   };
 
   const step = useCallback((dt: number) => {
@@ -166,7 +180,10 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
         size,
         timeRef.current,
         transParamsRef.current,
-        transOptionsRef.current
+        {
+          ...transOptionsRef.current,
+          isDark: isDarkRef.current,
+        }
       );
     } else if (mode === 'longitudinal') {
       renderLongitudinalScene(
@@ -177,6 +194,7 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
         {
           ...longOptionsRef.current,
           isPaused: !isPlayingMirrorRef.current,
+          isDark: isDarkRef.current,
         }
       );
     } else {
@@ -185,7 +203,11 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
         size,
         timeRef.current,
         standParamsRef.current,
-        standOptionsRef.current
+        {
+          ...standOptionsRef.current,
+          speedMultiplier: speedMultiplierRef.current,
+          isDark: isDarkRef.current,
+        }
       );
     }
   }, []);
@@ -227,15 +249,17 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
     timeRef.current = 0;
   }, []);
 
-  const { containerRef, canvasRef, playback, requestRender } = usePhysicsCanvas({
+  const { containerRef, canvasRef, playback, camera, requestRender } = usePhysicsCanvas({
     step,
     render,
     onReset: handleReset,
     onReadoutTick: updateReadoutDom,
     initialPlaying: true,
+    speedPresets: WAVES_SPEED_PRESETS,
   });
 
   isPlayingMirrorRef.current = playback.isPlaying;
+  speedMultiplierRef.current = playback.speedMultiplier;
 
   // Trigger instant repaint & readout refresh whenever controls or play state change
   useEffect(() => {
@@ -244,7 +268,9 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
   }, [
     requestRender,
     updateReadoutDom,
+    isDark,
     playback.isPlaying,
+    playback.speedMultiplier,
     subMode,
     transAmp,
     transFreq,
@@ -311,7 +337,7 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
         <canvas
           ref={canvasRef}
           data-testid="waves-canvas"
-          className="block w-full h-full"
+          className="block w-full h-full touch-none"
         />
 
         {/* Top-left compact floating live readout strip */}
@@ -335,6 +361,11 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
               </span>
             </div>
           ))}
+        </div>
+
+        {/* Bottom-left compact camera zoom controls */}
+        <div className="absolute bottom-3.5 left-4 z-10">
+          <ZoomControls camera={camera} />
         </div>
 
         {/* Bottom-center compact floating playback bar */}
@@ -575,19 +606,19 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
               <Slider
                 label="Tần số f"
                 value={standFreq}
-                min={0.25}
-                max={2.5}
-                step={0.05}
+                min={0.5}
+                max={30}
+                step={0.25}
                 unit="Hz"
                 formatValue={(v) => v.toFixed(2)}
                 onChange={setStandFreq}
               />
 
-              {/* Prominent 1-click harmonic snap buttons n = 1 | 2 | 3 | 4 */}
+              {/* Prominent 1-click harmonic snap buttons n = 1, 2, 3, 4, 6, 8 */}
               <div
                 role="group"
                 aria-label="Chọn bậc sóng dừng"
-                className="grid grid-cols-4 gap-1"
+                className="grid grid-cols-3 gap-1"
               >
                 {HARMONICS.map((n) => {
                   const isActive = activeHarmonic === n;
@@ -599,7 +630,7 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
                       onClick={() =>
                         setStandFreq(standingHarmonicFrequency(n, boundary))
                       }
-                      className={`h-7 font-mono-tabular text-[11.5px] font-medium rounded-[3px] border transition-colors cursor-pointer ${
+                      className={`h-7 font-mono-tabular text-[11.5px] font-medium rounded-lg border transition-all duration-150 active:scale-[0.97] cursor-pointer ${
                         isActive
                           ? 'bg-[var(--phys-blue)] text-white border-[var(--phys-blue)]'
                           : 'bg-[var(--bg-subtle)] text-[var(--ink-primary)] border-[var(--hairline-strong)] hover:bg-[var(--bg-app)]'

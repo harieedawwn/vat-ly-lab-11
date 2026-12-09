@@ -21,6 +21,103 @@ export const PALETTE = {
   brassDark: '#78350f',
 } as const;
 
+export interface CanvasTheme {
+  isDark: boolean;
+  stageBg: string;
+  surface: string;
+  surfaceMuted: string;
+  border: string;
+  ink: string;
+  inkSoft: string;
+  muted: string;
+  halo: string;
+  blue: string;
+  red: string;
+  green: string;
+  amber: string;
+  axis: string;
+  gridSubtle: string;
+}
+
+const LIGHT_CANVAS_THEME: CanvasTheme = {
+  isDark: false,
+  stageBg: '#f8f9fb',
+  surface: '#ffffff',
+  surfaceMuted: '#eef1f5',
+  border: '#cbd5e1',
+  ink: '#111827',
+  inkSoft: '#334155',
+  muted: '#475569',
+  halo: 'rgba(248, 249, 251, 0.94)',
+  blue: '#1d6fd8',
+  red: '#dc2626',
+  green: '#15803d',
+  amber: '#d97706',
+  axis: '#64748b',
+  gridSubtle: 'rgba(148, 163, 184, 0.24)',
+};
+
+const DARK_CANVAS_THEME: CanvasTheme = {
+  isDark: true,
+  stageBg: '#131720',
+  surface: '#191e29',
+  surfaceMuted: '#222938',
+  border: '#334155',
+  ink: '#f1f5f9',
+  inkSoft: '#cbd5e1',
+  muted: '#94a3b8',
+  halo: 'rgba(19, 23, 32, 0.94)',
+  blue: '#60a5fa',
+  red: '#f87171',
+  green: '#4ade80',
+  amber: '#fbbf24',
+  axis: '#94a3b8',
+  gridSubtle: 'rgba(148, 163, 184, 0.14)',
+};
+
+export function getCanvasTheme(isDark: boolean): CanvasTheme {
+  return isDark ? DARK_CANVAS_THEME : LIGHT_CANVAS_THEME;
+}
+
+export function isCanvasDarkMode(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    document.documentElement.classList.contains('dark')
+  );
+}
+
+/**
+ * Pure, checkered-free physics stage background with an ultra-subtle corner vignette
+ * for natural studio depth behind 3D metallic/glass instruments.
+ */
+export function clearCleanStage(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  isDark: boolean = isCanvasDarkMode()
+): void {
+  const theme = getCanvasTheme(isDark);
+  ctx.save();
+  ctx.fillStyle = theme.stageBg;
+  ctx.fillRect(0, 0, width, height);
+
+  if (width > 0 && height > 0) {
+    const cx = width * 0.5;
+    const cy = height * 0.5;
+    const outerR = Math.hypot(cx, cy);
+    const innerR = outerR * 0.54;
+    const vignette = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
+    vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vignette.addColorStop(
+      1,
+      isDark ? 'rgba(0, 0, 0, 0.24)' : 'rgba(15, 23, 42, 0.04)'
+    );
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, width, height);
+  }
+  ctx.restore();
+}
+
 const UI_FONT = '"Be Vietnam Pro", system-ui, sans-serif';
 const MONO_FONT = '"JetBrains Mono", ui-monospace, monospace';
 
@@ -292,7 +389,7 @@ export function drawMetalCasing(
   ctx.restore();
 }
 
-/** Box-free bold label with crisp paper-colored halo (zero ugly rectangular frames). */
+/** Box-free bold label with crisp stage-colored halo (zero ugly rectangular frames). */
 export function drawHaloLabel(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -306,22 +403,41 @@ export function drawHaloLabel(
     halo?: string;
   } = {}
 ) {
-  const {
-    size = 12,
-    color = PALETTE.ink,
-    mono = false,
-    align = 'center',
-    halo = 'rgba(245,248,251,0.95)',
-  } = opts;
+  const isDark = isCanvasDarkMode();
+  const theme = getCanvasTheme(isDark);
+  const { size = 12, mono = false, align = 'center' } = opts;
+
+  let resolvedColor = opts.color ?? theme.ink;
+  if (isDark && opts.color) {
+    if (opts.color === PALETTE.ink) resolvedColor = theme.ink;
+    else if (opts.color === PALETTE.inkSoft) resolvedColor = theme.inkSoft;
+    else if (opts.color === PALETTE.muted) resolvedColor = theme.muted;
+    else if (opts.color === PALETTE.blueDeep || opts.color === PALETTE.blue)
+      resolvedColor = theme.blue;
+    else if (opts.color === PALETTE.red) resolvedColor = theme.red;
+    else if (opts.color === PALETTE.green) resolvedColor = theme.green;
+    else if (opts.color === PALETTE.amber) resolvedColor = theme.amber;
+  }
+
+  let resolvedHalo = opts.halo ?? theme.halo;
+  if (
+    isDark &&
+    opts.halo &&
+    (opts.halo === 'rgba(245,248,251,0.95)' ||
+      opts.halo === 'rgba(255, 255, 255, 0.96)')
+  ) {
+    resolvedHalo = theme.halo;
+  }
+
   ctx.save();
   ctx.font = `600 ${size}px ${mono ? MONO_FONT : UI_FONT}`;
   ctx.textAlign = align;
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
   ctx.lineWidth = 4;
-  ctx.strokeStyle = halo;
+  ctx.strokeStyle = resolvedHalo;
   ctx.strokeText(text, x, y);
-  ctx.fillStyle = color;
+  ctx.fillStyle = resolvedColor;
   ctx.fillText(text, x, y);
   ctx.restore();
 }
@@ -335,8 +451,14 @@ export function drawGrabAffordance(
   hovered: boolean,
   ghostHint?: string
 ) {
+  const isDark = isCanvasDarkMode();
+  const theme = getCanvasTheme(isDark);
   ctx.save();
-  ctx.strokeStyle = hovered ? PALETTE.blue : 'rgba(28, 126, 214, 0.45)';
+  ctx.strokeStyle = hovered
+    ? theme.blue
+    : isDark
+      ? 'rgba(96, 165, 250, 0.52)'
+      : 'rgba(29, 111, 216, 0.45)';
   ctx.lineWidth = hovered ? 1.8 : 1.2;
   ctx.setLineDash([4, 3]);
   ctx.beginPath();
@@ -346,7 +468,7 @@ export function drawGrabAffordance(
   if (ghostHint) {
     drawHaloLabel(ctx, ghostHint, x, y - r - 15, {
       size: 11,
-      color: PALETTE.blueDeep,
+      color: theme.blue,
     });
   }
   ctx.restore();

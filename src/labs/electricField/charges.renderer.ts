@@ -8,10 +8,14 @@ import {
   type PointCharge,
 } from '../../physics/electricField.physics';
 import {
+  clearCleanStage,
   drawGrabAffordance,
   drawHaloLabel,
   drawSphere,
+  getCanvasTheme,
+  isCanvasDarkMode,
   PALETTE,
+  type CanvasTheme,
 } from '../../render/materials';
 
 export type FieldVizMode = 'lines' | 'vectors' | 'needles';
@@ -28,6 +32,7 @@ export interface ChargesRenderState {
   sensorPos: { xM: number; yM: number };
   isDraggingSensor: boolean;
   isHoveringSensor: boolean;
+  isDark?: boolean;
 }
 
 export interface ChargeFieldGeometry {
@@ -43,10 +48,6 @@ export interface ChargeFieldGeometry {
 }
 
 const SUBSCRIPTS = ['₁', '₂', '₃', '₄'];
-
-// Cached engineering paper grid
-let cachedGridCanvas: HTMLCanvasElement | null = null;
-let cachedGridKey = '';
 
 // Cached RK4 field lines (recomputed only when charges move or change magnitude)
 let cachedFieldLinesKey = '';
@@ -157,54 +158,10 @@ export function stepDielectricNeedles(
 export function drawElectricGrid(
   ctx: CanvasRenderingContext2D,
   width: number,
-  height: number
+  height: number,
+  isDark: boolean = isCanvasDarkMode()
 ): void {
-  const key = `${width}x${height}`;
-  if (!cachedGridCanvas || cachedGridKey !== key) {
-    const off = cachedGridCanvas ?? document.createElement('canvas');
-    off.width = width;
-    off.height = height;
-    const octx = off.getContext('2d');
-    if (octx) {
-      octx.fillStyle = PALETTE.paper;
-      octx.fillRect(0, 0, width, height);
-
-      octx.beginPath();
-      octx.strokeStyle = 'rgba(110, 126, 146, 0.08)';
-      octx.lineWidth = 1;
-      for (let x = 24; x < width; x += 24) {
-        if (x % 120 === 0) continue;
-        const px = Math.floor(x) + 0.5;
-        octx.moveTo(px, 0);
-        octx.lineTo(px, height);
-      }
-      for (let y = 24; y < height; y += 24) {
-        if (y % 120 === 0) continue;
-        const py = Math.floor(y) + 0.5;
-        octx.moveTo(0, py);
-        octx.lineTo(width, py);
-      }
-      octx.stroke();
-
-      octx.beginPath();
-      octx.strokeStyle = 'rgba(110, 126, 146, 0.16)';
-      octx.lineWidth = 1;
-      for (let x = 120; x < width; x += 120) {
-        const px = Math.floor(x) + 0.5;
-        octx.moveTo(px, 0);
-        octx.lineTo(px, height);
-      }
-      for (let y = 120; y < height; y += 120) {
-        const py = Math.floor(y) + 0.5;
-        octx.moveTo(0, py);
-        octx.lineTo(width, py);
-      }
-      octx.stroke();
-    }
-    cachedGridCanvas = off;
-    cachedGridKey = key;
-  }
-  ctx.drawImage(cachedGridCanvas, 0, 0, width, height);
+  clearCleanStage(ctx, width, height, isDark);
 }
 
 export function drawArrow(
@@ -333,7 +290,8 @@ function drawChargeSphere(
   isHovered: boolean,
   showHint: boolean,
   haloColor: string,
-  isNeedles: boolean
+  isNeedles: boolean,
+  theme: CanvasTheme
 ): void {
   const isPositive = qMicroC > 0.01;
   const isNegative = qMicroC < -0.01;
@@ -372,11 +330,14 @@ function drawChargeSphere(
   drawGlyph(0.8, 1.0, 'rgba(15, 23, 42, 0.45)', 2.8);
   drawGlyph(0, 0, '#ffffff', 2.4);
 
-  // Box-free halo label beneath sphere (extra-thick warm-cream halo in needles mode for crisp legibility)
+  // Box-free halo label beneath sphere (extra-thick tray-matched halo in needles mode for crisp legibility)
   const signStr = qMicroC > 0 ? '+' : '';
   const tag = `q${SUBSCRIPTS[index] ?? index + 1} = ${signStr}${qMicroC.toFixed(1)} μC`;
   const tagY = y + radius + 14;
-  const tagHalo = isNeedles ? 'rgba(255, 251, 235, 0.98)' : haloColor;
+  const needleHalo = theme.isDark
+    ? 'rgba(26, 23, 18, 0.96)'
+    : 'rgba(255, 251, 235, 0.98)';
+  const tagHalo = isNeedles ? needleHalo : haloColor;
 
   if (isNeedles) {
     ctx.save();
@@ -385,14 +346,14 @@ function drawChargeSphere(
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.lineWidth = 8.5;
-    ctx.strokeStyle = 'rgba(255, 251, 235, 0.96)';
+    ctx.strokeStyle = needleHalo;
     ctx.strokeText(tag, x, tagY);
     ctx.restore();
   }
 
   drawHaloLabel(ctx, tag, x, tagY, {
     size: 11,
-    color: isNeedles || isSelected ? PALETTE.ink : PALETTE.inkSoft,
+    color: isNeedles || isSelected ? theme.ink : theme.inkSoft,
     mono: true,
     halo: tagHalo,
   });
@@ -406,13 +367,13 @@ function drawChargeSphere(
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
       ctx.lineWidth = 8;
-      ctx.strokeStyle = 'rgba(255, 251, 235, 0.96)';
+      ctx.strokeStyle = needleHalo;
       ctx.strokeText('Kéo điện tích', x, hintY);
       ctx.restore();
     }
     drawHaloLabel(ctx, 'Kéo điện tích', x, hintY, {
       size: 11,
-      color: PALETTE.blueDeep,
+      color: theme.blue,
       halo: tagHalo,
     });
   }
@@ -423,12 +384,13 @@ function drawChargeSphere(
 function drawOilBathNeedles(
   ctx: CanvasRenderingContext2D,
   geom: ChargeFieldGeometry,
-  charges: readonly PointCharge[]
+  charges: readonly PointCharge[],
+  theme: CanvasTheme
 ): void {
   initNeedles();
   const { frameX, frameY, frameW, frameH, worldToPx } = geom;
 
-  // Warm translucent castor-oil tray tint inside glass bezel
+  // Castor-oil tray tint inside glass bezel (warm cream in Light Mode; backlit dark-amber tray in Dark Mode)
   const oilGrad = ctx.createRadialGradient(
     frameX + frameW * 0.42,
     frameY + frameH * 0.35,
@@ -437,18 +399,30 @@ function drawOilBathNeedles(
     frameY + frameH * 0.5,
     frameW * 0.72
   );
-  oilGrad.addColorStop(0, '#fbf8ef');
-  oilGrad.addColorStop(0.65, '#f2ecdc');
-  oilGrad.addColorStop(1, '#e6dec9');
+  if (theme.isDark) {
+    oilGrad.addColorStop(0, '#252119');
+    oilGrad.addColorStop(0.65, '#1d1a14');
+    oilGrad.addColorStop(1, '#15130f');
+  } else {
+    oilGrad.addColorStop(0, '#fbf8ef');
+    oilGrad.addColorStop(0.65, '#f2ecdc');
+    oilGrad.addColorStop(1, '#e6dec9');
+  }
   ctx.fillStyle = oilGrad;
   ctx.fillRect(frameX, frameY, frameW, frameH);
 
   // Batch ~1,664 dielectric needles into 3 contrast buckets for <1ms 60fps performance
-  const buckets = [
-    { minS: 0, maxS: 0.35, color: 'rgba(56, 48, 36, 0.32)', lw: 1.05 },
-    { minS: 0.35, maxS: 0.68, color: 'rgba(38, 34, 28, 0.62)', lw: 1.3 },
-    { minS: 0.68, maxS: 1.1, color: 'rgba(22, 24, 30, 0.88)', lw: 1.55 },
-  ];
+  const buckets = theme.isDark
+    ? [
+        { minS: 0, maxS: 0.35, color: 'rgba(214, 194, 156, 0.30)', lw: 1.05 },
+        { minS: 0.35, maxS: 0.68, color: 'rgba(235, 215, 174, 0.62)', lw: 1.3 },
+        { minS: 0.68, maxS: 1.1, color: 'rgba(252, 238, 204, 0.90)', lw: 1.55 },
+      ]
+    : [
+        { minS: 0, maxS: 0.35, color: 'rgba(56, 48, 36, 0.32)', lw: 1.05 },
+        { minS: 0.35, maxS: 0.68, color: 'rgba(38, 34, 28, 0.62)', lw: 1.3 },
+        { minS: 0.68, maxS: 1.1, color: 'rgba(22, 24, 30, 0.88)', lw: 1.55 },
+      ];
 
   ctx.lineCap = 'round';
   for (const b of buckets) {
@@ -485,15 +459,19 @@ function drawOilBathNeedles(
   }
 
   // Subtle top-left glass tray specular edge & inner rim
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+  ctx.strokeStyle = theme.isDark
+    ? 'rgba(255, 244, 214, 0.14)'
+    : 'rgba(255, 255, 255, 0.65)';
   ctx.lineWidth = 2;
   ctx.strokeRect(frameX + 2, frameY + 2, frameW - 4, frameH - 4);
 
   drawHaloLabel(ctx, 'Điện phổ (Mạt cưa)', frameX + frameW - 14, frameY + 18, {
     size: 11,
-    color: '#5c4d35',
+    color: theme.isDark ? '#e6d3a7' : '#5c4d35',
     align: 'right',
-    halo: 'rgba(246, 241, 228, 0.92)',
+    halo: theme.isDark
+      ? 'rgba(28, 25, 20, 0.92)'
+      : 'rgba(246, 241, 228, 0.92)',
   });
 }
 
@@ -503,14 +481,18 @@ export function renderChargesScene(
   state: ChargesRenderState
 ): void {
   const { width, height } = size;
-  drawElectricGrid(ctx, width, height);
+  const isDark = state.isDark ?? isCanvasDarkMode();
+  const theme = getCanvasTheme(isDark);
+  drawElectricGrid(ctx, width, height, isDark);
 
   const geom = getChargeFieldGeometry(size);
   const { frameX, frameY, frameW, frameH, worldToPx } = geom;
   const isNeedles = state.fieldVizMode === 'needles';
   const haloColor = isNeedles
-    ? 'rgba(246, 241, 228, 0.94)'
-    : 'rgba(245, 248, 251, 0.95)';
+    ? isDark
+      ? 'rgba(26, 23, 18, 0.94)'
+      : 'rgba(246, 241, 228, 0.94)'
+    : theme.halo;
 
   ctx.save();
   // Workspace tray clip
@@ -520,7 +502,7 @@ export function renderChargesScene(
 
   // 1. 3-Way Field Visualization Layer
   if (state.fieldVizMode === 'needles') {
-    drawOilBathNeedles(ctx, geom, state.charges);
+    drawOilBathNeedles(ctx, geom, state.charges, theme);
   } else if (state.fieldVizMode === 'vectors' && state.charges.length > 0) {
     const cols = 17;
     const rows = 11;
@@ -556,8 +538,8 @@ export function renderChargesScene(
 
         ctx.save();
         ctx.globalAlpha = 0.24 + norm * 0.7;
-        ctx.fillStyle = PALETTE.blue;
-        ctx.strokeStyle = PALETTE.blue;
+        ctx.fillStyle = theme.blue;
+        ctx.strokeStyle = theme.blue;
         ctx.lineWidth = 1.0 + norm * 1.1;
         ctx.lineCap = 'round';
 
@@ -583,9 +565,9 @@ export function renderChargesScene(
     }
   } else if (state.fieldVizMode === 'lines' && state.charges.length > 0) {
     const lines = getCachedFieldLines(state.charges);
-    ctx.strokeStyle = PALETTE.blue;
+    ctx.strokeStyle = theme.blue;
     ctx.lineWidth = 1.35;
-    ctx.globalAlpha = 0.8;
+    ctx.globalAlpha = isDark ? 0.85 : 0.8;
 
     for (const line of lines) {
       if (line.points.length < 2) continue;
@@ -618,7 +600,7 @@ export function renderChargesScene(
           ) {
             const ang = Math.atan2(dy, dx);
             const hl = 6.8;
-            ctx.fillStyle = PALETTE.blue;
+            ctx.fillStyle = theme.blue;
             ctx.beginPath();
             ctx.moveTo(x + Math.cos(ang) * 3, y + Math.sin(ang) * 3);
             ctx.lineTo(
@@ -641,7 +623,11 @@ export function renderChargesScene(
 
   // Architectural outer workspace frame border
   ctx.save();
-  ctx.strokeStyle = isNeedles ? '#a89b82' : '#94a3b8';
+  ctx.strokeStyle = isNeedles
+    ? isDark
+      ? '#6b5c43'
+      : '#a89b82'
+    : theme.border;
   ctx.lineWidth = isNeedles ? 1.6 : 1.1;
   ctx.strokeRect(frameX + 0.5, frameY + 0.5, frameW - 1, frameH - 1);
   ctx.restore();
@@ -669,7 +655,7 @@ export function renderChargesScene(
         const endX = p.x + ux * (20 + len);
         const endY = p.y - uy * (20 + len);
 
-        drawArrow(ctx, startX, startY, endX, endY, PALETTE.red, 2.5, 9.5);
+        drawArrow(ctx, startX, startY, endX, endY, theme.red, 2.5, 9.5);
 
         const iOn = idToIdx.get(pair.onChargeId) ?? 0;
         const iFrom = idToIdx.get(pair.fromChargeId) ?? 1;
@@ -678,7 +664,7 @@ export function renderChargesScene(
         const ly = Math.max(frameY + 18, Math.min(frameY + frameH - 18, endY - uy * 10 - 13));
         drawHaloLabel(ctx, label, lx, ly, {
           size: 11.5,
-          color: PALETTE.red,
+          color: theme.red,
           mono: true,
           halo: haloColor,
         });
@@ -698,7 +684,7 @@ export function renderChargesScene(
           p.y - uy * 20,
           p.x + ux * (20 + len),
           p.y - uy * (20 + len),
-          PALETTE.muted,
+          theme.muted,
           1.2,
           6,
           true
@@ -715,14 +701,14 @@ export function renderChargesScene(
         const uy = net.fy / net.mag;
         const endX = p.x + ux * (20 + len);
         const endY = p.y - uy * (20 + len);
-        drawArrow(ctx, p.x + ux * 20, p.y - uy * 20, endX, endY, PALETTE.red, 2.4, 9);
+        drawArrow(ctx, p.x + ux * 20, p.y - uy * 20, endX, endY, theme.red, 2.4, 9);
 
         const idx = idToIdx.get(net.chargeId) ?? 0;
         const lx = Math.max(frameX + 46, Math.min(frameX + frameW - 46, endX));
         const ly = Math.max(frameY + 18, Math.min(frameY + frameH - 18, endY - 14));
         drawHaloLabel(ctx, `F${SUBSCRIPTS[idx] ?? ''} = ${formatForceN(net.mag)}`, lx, ly, {
           size: 11,
-          color: PALETTE.red,
+          color: theme.red,
           mono: true,
           halo: haloColor,
         });
@@ -743,7 +729,8 @@ export function renderChargesScene(
       c.id === state.hoveringChargeId || c.id === state.draggingChargeId,
       state.showChargeHint && idx === 0,
       haloColor,
-      isNeedles
+      isNeedles,
+      theme
     );
   });
 
@@ -768,7 +755,7 @@ export function renderChargesScene(
         const uy = comp.ey / comp.mag;
         const exPx = sp.x + ux * len;
         const eyPx = sp.y - uy * len;
-        const col = comp.qMicroC >= 0 ? PALETTE.red : PALETTE.blue;
+        const col = comp.qMicroC >= 0 ? theme.red : theme.blue;
         drawArrow(ctx, sp.x, sp.y, exPx, eyPx, col, 1.65, 7, true);
 
         drawHaloLabel(
@@ -793,13 +780,13 @@ export function renderChargesScene(
       const uy = sample.ey / sample.mag;
       const exPx = sp.x + ux * len;
       const eyPx = sp.y - uy * len;
-      drawArrow(ctx, sp.x, sp.y, exPx, eyPx, PALETTE.green, 2.7, 10);
+      drawArrow(ctx, sp.x, sp.y, exPx, eyPx, theme.green, 2.7, 10);
 
       const lx = Math.max(frameX + 58, Math.min(frameX + frameW - 58, exPx + ux * 14));
       const ly = Math.max(frameY + 18, Math.min(frameY + frameH - 18, eyPx - uy * 14 - 8));
       drawHaloLabel(ctx, `E = ${formatFieldMag(sample.mag)}`, lx, ly, {
         size: 12,
-        color: PALETTE.green,
+        color: theme.green,
         mono: true,
         halo: haloColor,
       });
@@ -816,7 +803,7 @@ export function renderChargesScene(
     drawSphere(ctx, PALETTE.amber, 9.5, sp.x, sp.y);
     drawHaloLabel(ctx, 'Cảm biến E', sp.x, sp.y + 20, {
       size: 10.5,
-      color: '#92400e',
+      color: theme.amber,
       halo: haloColor,
     });
   }

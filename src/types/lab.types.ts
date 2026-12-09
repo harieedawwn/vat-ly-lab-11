@@ -32,9 +32,21 @@ export interface CanvasSize {
 
 export interface PlaybackControls {
   isPlaying: boolean;
-  isSlowMo: boolean;
+  speedMultiplier: number;
+  speedPresets: number[];
   togglePlay: () => void;
-  toggleSlowMo: () => void;
+  setSpeedMultiplier: (speed: number) => void;
   stepOnce: () => void;
   reset: () => void;
 }
+
+export interface CameraControls {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+  zoomIn: () => void;
+  zoomOut: () => void;
+  resetZoom: () => void;
+  setScale: (scale: number) => void;
+}
+

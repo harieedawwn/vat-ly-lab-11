@@ -8,8 +8,11 @@ import {
   drawGrabAffordance,
   drawHaloLabel,
   drawSphere,
+  getCanvasTheme,
+  isCanvasDarkMode,
   PALETTE,
   strokeShadedTube,
+  type CanvasTheme,
 } from '../../render/materials';
 import type { CanvasSize } from '../../types/lab.types';
 import {
@@ -28,6 +31,7 @@ export interface PendulumRenderOptions {
   showVectors: boolean;
   showGraph: boolean;
   showEnergy: boolean;
+  isDark?: boolean;
 }
 
 export interface PendulumInteractionState {
@@ -205,7 +209,8 @@ function drawProtractor(
   pivotX: number,
   pivotY: number,
   stringLenPx: number,
-  thetaRad: number
+  thetaRad: number,
+  theme: CanvasTheme
 ): void {
   const arcR = Math.min(98, Math.max(62, stringLenPx * 0.44));
   const maxRad = 45 * DEG_TO_RAD;
@@ -258,14 +263,16 @@ function drawProtractor(
   // Main protractor scale rim (-45° .. +45°)
   ctx.beginPath();
   ctx.arc(pivotX, pivotY, arcR, Math.PI / 2 - maxRad, Math.PI / 2 + maxRad);
-  ctx.strokeStyle = '#64748b';
+  ctx.strokeStyle = theme.axis;
   ctx.lineWidth = 1.3;
   ctx.stroke();
 
   // Inner concentric hairline
   ctx.beginPath();
   ctx.arc(pivotX, pivotY, arcR - 10, Math.PI / 2 - maxRad, Math.PI / 2 + maxRad);
-  ctx.strokeStyle = 'rgba(100, 116, 139, 0.3)';
+  ctx.strokeStyle = theme.isDark
+    ? 'rgba(148, 163, 184, 0.25)'
+    : 'rgba(100, 116, 139, 0.3)';
   ctx.lineWidth = 0.9;
   ctx.stroke();
 
@@ -280,7 +287,7 @@ function drawProtractor(
     ctx.beginPath();
     ctx.moveTo(pivotX + tickIn * sx, pivotY + tickIn * cy);
     ctx.lineTo(pivotX + arcR * sx, pivotY + arcR * cy);
-    ctx.strokeStyle = deg === 0 ? PALETTE.inkSoft : isMajor ? '#475569' : '#94a3b8';
+    ctx.strokeStyle = deg === 0 ? theme.inkSoft : isMajor ? theme.muted : theme.axis;
     ctx.lineWidth = isMajor ? 1.3 : 0.9;
     ctx.stroke();
 
@@ -289,7 +296,8 @@ function drawProtractor(
       const lbl = deg > 0 ? `+${deg}°` : `−${Math.abs(deg)}°`;
       drawHaloLabel(ctx, lbl, pivotX + labelR * sx, pivotY + labelR * cy, {
         size: 9.5,
-        color: PALETTE.muted,
+        color: theme.muted,
+        halo: theme.halo,
         mono: true,
       });
     }
@@ -298,7 +306,8 @@ function drawProtractor(
   // Subtle ±10° zone caption on the right boundary
   drawHaloLabel(ctx, '0°', pivotX, pivotY + arcR + 14, {
     size: 9.5,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
+    halo: theme.halo,
     mono: true,
   });
 
@@ -369,7 +378,8 @@ function drawTrajectoryAndTrail(
 function drawForceVectors(
   ctx: CanvasRenderingContext2D,
   geom: PendulumGeometry,
-  sample: PendulumSample
+  sample: PendulumSample,
+  theme: CanvasTheme
 ): void {
   const { bobX, bobY, stringLenPx } = geom;
   const pLen = Math.min(76, Math.max(54, stringLenPx * 0.34));
@@ -377,8 +387,8 @@ function drawForceVectors(
   const sinT = Math.sin(sample.theta);
   const cosT = Math.cos(sample.theta);
 
-  // 1. Gravity P (straight down, dark slate charcoal)
-  drawDirectionalArrow(ctx, bobX, bobY, bobX, bobY + pLen, '#334155', 'P', {
+  // 1. Gravity P (straight down, high-contrast ink)
+  drawDirectionalArrow(ctx, bobX, bobY, bobX, bobY + pLen, theme.ink, 'P', {
     dx: 12,
     dy: -4,
   });
@@ -389,7 +399,7 @@ function drawForceVectors(
   const ty = bobY - tLen * cosT;
   // Offset label perpendicular to the string so it stays clear of the cord
   const tLabelSide = sample.theta >= 0 ? -14 : 14;
-  drawDirectionalArrow(ctx, bobX, bobY, tx, ty, PALETTE.blue, 'T', {
+  drawDirectionalArrow(ctx, bobX, bobY, tx, ty, theme.blue, 'T', {
     dx: tLabelSide * cosT,
     dy: -tLabelSide * sinT,
   });
@@ -404,7 +414,7 @@ function drawForceVectors(
     const uy = -dir * sinT;
     const ftx = bobX + ftLen * ux;
     const fty = bobY + ftLen * uy;
-    drawDirectionalArrow(ctx, bobX, bobY, ftx, fty, PALETTE.red, 'Fₜ', {
+    drawDirectionalArrow(ctx, bobX, bobY, ftx, fty, theme.red, 'Fₜ', {
       dx: ux * 13,
       dy: uy * 13 + 3,
     });
@@ -461,7 +471,8 @@ function drawPendulumGraph(
   params: PendulumParams,
   sample: PendulumSample,
   history: PendulumHistoryPoint[],
-  hoverCanvasPos: { x: number; y: number } | null
+  hoverCanvasPos: { x: number; y: number } | null,
+  theme: CanvasTheme
 ): void {
   const { graphX, graphW, graphTop, graphH, graphCenterY } = geom;
   const timeSpan = 8.0;
@@ -479,11 +490,11 @@ function drawPendulumGraph(
 
   ctx.save();
   // Clean matte drafting plot background
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-  ctx.strokeStyle = '#cbd6e2';
+  ctx.fillStyle = theme.surface;
+  ctx.strokeStyle = theme.border;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(graphX, graphTop, graphW, graphH, 4);
+  ctx.roundRect(graphX, graphTop, graphW, graphH, 8);
   ctx.fill();
   ctx.stroke();
 
@@ -493,8 +504,10 @@ function drawPendulumGraph(
     if (frac !== 0) {
       ctx.strokeStyle =
         Math.abs(frac) === 1
-          ? 'rgba(148, 163, 184, 0.38)'
-          : 'rgba(148, 163, 184, 0.22)';
+          ? theme.isDark
+            ? 'rgba(148, 163, 184, 0.24)'
+            : 'rgba(148, 163, 184, 0.38)'
+          : theme.gridSubtle;
       ctx.lineWidth = 1;
       ctx.setLineDash(Math.abs(frac) === 1 ? [3, 3] : [2, 4]);
       ctx.beginPath();
@@ -504,7 +517,7 @@ function drawPendulumGraph(
       ctx.setLineDash([]);
     }
 
-    ctx.strokeStyle = '#64748b';
+    ctx.strokeStyle = theme.axis;
     ctx.lineWidth = 1.1;
     ctx.beginPath();
     ctx.moveTo(graphX - 4, yRef);
@@ -513,7 +526,8 @@ function drawPendulumGraph(
 
     drawHaloLabel(ctx, formatDegTick(frac * ampDeg), graphX - 7, yRef, {
       size: 9.8,
-      color: frac === 0 ? PALETTE.inkSoft : PALETTE.muted,
+      color: frac === 0 ? theme.inkSoft : theme.muted,
+      halo: theme.halo,
       mono: true,
       align: 'right',
     });
@@ -526,7 +540,7 @@ function drawPendulumGraph(
     if (tx > graphX + graphW - 4) break;
 
     if (sec >= 1) {
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
+      ctx.strokeStyle = theme.gridSubtle;
       ctx.lineWidth = 1;
       ctx.setLineDash([2, 4]);
       ctx.beginPath();
@@ -536,7 +550,7 @@ function drawPendulumGraph(
       ctx.setLineDash([]);
     }
 
-    ctx.strokeStyle = '#64748b';
+    ctx.strokeStyle = theme.axis;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(tx, graphCenterY - 2.5);
@@ -553,7 +567,8 @@ function drawPendulumGraph(
         graphTop + graphH + 12,
         {
           size: 9.5,
-          color: sec === 0 ? PALETTE.inkSoft : PALETTE.muted,
+          color: sec === 0 ? theme.inkSoft : theme.muted,
+          halo: theme.halo,
           mono: true,
         }
       );
@@ -561,7 +576,7 @@ function drawPendulumGraph(
   }
 
   // Center equilibrium time axis & vertical left axis
-  ctx.strokeStyle = '#64748b';
+  ctx.strokeStyle = theme.axis;
   ctx.lineWidth = 1.2;
   ctx.beginPath();
   ctx.moveTo(graphX, graphCenterY);
@@ -572,7 +587,8 @@ function drawPendulumGraph(
 
   drawHaloLabel(ctx, 'α (°)', graphX - 4, graphTop - 9, {
     size: 10,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
+    halo: theme.halo,
     mono: true,
     align: 'right',
   });
@@ -597,7 +613,7 @@ function drawPendulumGraph(
       ctx.lineTo(px, py);
     }
   }
-  ctx.strokeStyle = PALETTE.blue;
+  ctx.strokeStyle = theme.blue;
   ctx.lineWidth = 2.4;
   ctx.stroke();
 
@@ -613,7 +629,9 @@ function drawPendulumGraph(
     const dtAgo = ((hx - (graphX + 2)) / plotSpanX) * timeSpan;
     const hoverT = nowT - dtAgo;
 
-    ctx.strokeStyle = 'rgba(51, 65, 85, 0.58)';
+    ctx.strokeStyle = theme.isDark
+      ? 'rgba(148, 163, 184, 0.58)'
+      : 'rgba(51, 65, 85, 0.58)';
     ctx.lineWidth = 1;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
@@ -625,8 +643,8 @@ function drawPendulumGraph(
     const interp = interpolatePendulumHistory(history, hoverT);
     if (interp) {
       const hy = graphCenterY - interp.alphaDeg * pxPerDeg;
-      ctx.fillStyle = PALETTE.blue;
-      ctx.strokeStyle = '#ffffff';
+      ctx.fillStyle = theme.blue;
+      ctx.strokeStyle = theme.surface;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.arc(hx, hy, 4.3, 0, Math.PI * 2);
@@ -653,7 +671,8 @@ function drawPendulumGraph(
   // Top-right curve legend
   drawHaloLabel(ctx, 'α(t)', graphX + graphW - 10, graphTop + 14, {
     size: 11,
-    color: PALETTE.blue,
+    color: theme.blue,
+    halo: theme.surface,
     align: 'right',
   });
 
@@ -667,15 +686,16 @@ function drawPendulumGraph(
     );
     drawHaloLabel(ctx, hoverReadout.text, clampedX, graphTop + 31, {
       size: 10.5,
-      color: PALETTE.ink,
+      color: theme.ink,
       mono: true,
-      halo: 'rgba(255, 255, 255, 0.96)',
+      halo: theme.surface,
     });
   }
 
   drawHaloLabel(ctx, 't (s)', graphX + graphW - 6, graphCenterY + 13, {
     size: 10.5,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
+    halo: theme.surface,
     mono: true,
     align: 'right',
   });
@@ -686,7 +706,8 @@ function drawPendulumEnergyPanel(
   ctx: CanvasRenderingContext2D,
   geom: PendulumGeometry,
   params: PendulumParams,
-  sample: PendulumSample
+  sample: PendulumSample,
+  theme: CanvasTheme
 ): void {
   const { energyX, energyW, graphTop, graphH } = geom;
   const barAreaTop = graphTop + 30;
@@ -697,17 +718,18 @@ function drawPendulumEnergyPanel(
   const massG = Math.round(params.massKg * 1000);
 
   ctx.save();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-  ctx.strokeStyle = '#cbd6e2';
+  ctx.fillStyle = theme.surface;
+  ctx.strokeStyle = theme.border;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(energyX, graphTop, energyW, graphH, 4);
+  ctx.roundRect(energyX, graphTop, energyW, graphH, 8);
   ctx.fill();
   ctx.stroke();
 
   drawHaloLabel(ctx, 'Năng lượng', energyX + energyW / 2, graphTop + 14, {
     size: 11,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
+    halo: theme.surface,
   });
 
   const colW = Math.min(24, (energyW - 34) / 3);
@@ -716,13 +738,15 @@ function drawPendulumEnergyPanel(
   const baseY = barAreaTop + barAreaH;
 
   const bars = [
-    { label: 'Wđ', frac: kFrac, color: PALETTE.green },
-    { label: 'Wt', frac: pFrac, color: PALETTE.amber },
-    { label: 'W', frac: 1, color: PALETTE.blue },
+    { label: 'Wđ', frac: kFrac, color: theme.green },
+    { label: 'Wt', frac: pFrac, color: theme.amber },
+    { label: 'W', frac: 1, color: theme.blue },
   ];
 
   // Total energy dashed top hairline
-  ctx.strokeStyle = 'rgba(28, 126, 214, 0.35)';
+  ctx.strokeStyle = theme.isDark
+    ? 'rgba(96, 165, 250, 0.35)'
+    : 'rgba(28, 126, 214, 0.35)';
   ctx.lineWidth = 1;
   ctx.setLineDash([3, 3]);
   ctx.beginPath();
@@ -734,26 +758,27 @@ function drawPendulumEnergyPanel(
   bars.forEach((b, idx) => {
     const bx = startX + idx * (colW + gap);
     const bh = Math.max(2, b.frac * barAreaH);
-    ctx.fillStyle = '#e7eff6';
+    ctx.fillStyle = theme.surfaceMuted;
     ctx.beginPath();
-    ctx.roundRect(bx, barAreaTop, colW, barAreaH, 2);
+    ctx.roundRect(bx, barAreaTop, colW, barAreaH, 3);
     ctx.fill();
 
     ctx.fillStyle = b.color;
     ctx.beginPath();
-    ctx.roundRect(bx, baseY - bh, colW, bh, 2);
+    ctx.roundRect(bx, baseY - bh, colW, bh, 3);
     ctx.fill();
 
     drawHaloLabel(ctx, b.label, bx + colW / 2, baseY + 13, {
       size: 10.5,
       color: b.color,
+      halo: theme.surface,
     });
   });
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
   ctx.font = `600 10.5px ${FONT_MONO}`;
-  ctx.fillStyle = PALETTE.inkSoft;
+  ctx.fillStyle = theme.inkSoft;
   const energyText =
     sample.totalMj >= 100
       ? `W = ${sample.totalMj.toFixed(0)} mJ`
@@ -763,7 +788,7 @@ function drawPendulumEnergyPanel(
   ctx.fillText(energyText, energyX + energyW / 2, graphTop + graphH - 25);
 
   ctx.font = `500 9.5px ${FONT_MONO}`;
-  ctx.fillStyle = PALETTE.muted;
+  ctx.fillStyle = theme.muted;
   ctx.fillText(
     `m = ${massG} g · l = ${params.lengthM.toFixed(2)} m`,
     energyX + energyW / 2,
@@ -782,7 +807,9 @@ export function renderPendulumScene(
   interaction: PendulumInteractionState
 ): void {
   const { width: w, height: h } = size;
-  drawEngineeringGrid(ctx, w, h);
+  const isDark = options.isDark ?? isCanvasDarkMode();
+  const theme = getCanvasTheme(isDark);
+  drawEngineeringGrid(ctx, w, h, isDark);
 
   const geom = getPendulumGeometry(size, params, sample.theta, options);
   const { bracketTopY, pivotX, pivotY, stringLenPx, bobX, bobY, bobRadius } = geom;
@@ -800,7 +827,7 @@ export function renderPendulumScene(
   ctx.restore();
 
   // 2. Crisp graduated protractor arc (-45° .. 0° .. +45°, highlighting ±10°)
-  drawProtractor(ctx, pivotX, pivotY, stringLenPx, sample.theta);
+  drawProtractor(ctx, pivotX, pivotY, stringLenPx, sample.theta, theme);
 
   // 3. Trajectory circular arc + fading trail behind bob
   drawTrajectoryAndTrail(
@@ -827,8 +854,8 @@ export function renderPendulumScene(
       ctx.lineTo(eyeletX, eyeletY);
     },
     2.6,
-    '#94a3b8',
-    '#334155'
+    isDark ? '#cbd5e1' : '#94a3b8',
+    isDark ? '#475569' : '#334155'
   );
 
   // Pivot pin sphere
@@ -838,7 +865,7 @@ export function renderPendulumScene(
   ctx.save();
   ctx.beginPath();
   ctx.arc(eyeletX, eyeletY, 3.1, 0, Math.PI * 2);
-  ctx.strokeStyle = '#334155';
+  ctx.strokeStyle = isDark ? '#94a3b8' : '#334155';
   ctx.lineWidth = 1.7;
   ctx.stroke();
   ctx.restore();
@@ -860,13 +887,14 @@ export function renderPendulumScene(
       : bobRadius + 18;
     drawHaloLabel(ctx, 'Kéo thả quả nặng', bobX, bobY + pClearance, {
       size: 11,
-      color: PALETTE.blueDeep,
+      color: theme.blue,
+      halo: theme.halo,
     });
   }
 
   // 8. Force vectors (P, T, Ft) right at the bob center when toggled on
   if (options.showVectors) {
-    drawForceVectors(ctx, geom, sample);
+    drawForceVectors(ctx, geom, sample, theme);
   }
 
   // 9. Right-side real-time α(t) graph (optional)
@@ -877,13 +905,14 @@ export function renderPendulumScene(
       params,
       sample,
       history,
-      interaction.hoverCanvasPos
+      interaction.hoverCanvasPos,
+      theme
     );
   }
 
   // 10. Mechanical energy panel (optional)
   if (options.showEnergy) {
-    drawPendulumEnergyPanel(ctx, geom, params, sample);
+    drawPendulumEnergyPanel(ctx, geom, params, sample, theme);
   }
 
   // Subtle stage title below equilibrium plumb line
@@ -892,7 +921,8 @@ export function renderPendulumScene(
   const titleY = Math.min(h - 68, pivotY + geom.maxLenPx + 42);
   drawHaloLabel(ctx, 'Con lắc đơn', pivotX, titleY, {
     size: 11.5,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
+    halo: theme.halo,
   });
   ctx.restore();
 }

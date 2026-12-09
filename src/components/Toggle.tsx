@@ -12,12 +12,12 @@ export function Toggle({ label, checked, accentColor, onChange }: ToggleProps) {
       role="switch"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
-      className="w-full h-8 px-2 -mx-2 flex items-center justify-between gap-2 rounded-[3px] hover:bg-[var(--bg-subtle)] transition-colors cursor-pointer text-left"
+      className="w-full h-8 px-2 -mx-2 flex items-center justify-between gap-2 rounded-lg hover:bg-[var(--bg-subtle)] transition-all duration-150 active:scale-[0.985] cursor-pointer text-left"
     >
       <span className="flex items-center gap-2 min-w-0">
         {accentColor ? (
           <span
-            className="w-2.5 h-[2px] shrink-0"
+            className="w-2.5 h-[2.5px] rounded-full shrink-0"
             style={{ backgroundColor: accentColor }}
             aria-hidden="true"
           />
@@ -28,7 +28,7 @@ export function Toggle({ label, checked, accentColor, onChange }: ToggleProps) {
       </span>
 
       <span
-        className={`relative w-8 h-[18px] shrink-0 rounded-[2px] border transition-colors ${
+        className={`relative w-8 h-[18px] shrink-0 rounded-full border transition-colors duration-150 ${
           checked
             ? 'bg-[var(--phys-blue)] border-[var(--phys-blue)]'
             : 'bg-[var(--bg-app)] border-[var(--hairline-strong)]'
@@ -36,7 +36,7 @@ export function Toggle({ label, checked, accentColor, onChange }: ToggleProps) {
         aria-hidden="true"
       >
         <span
-          className={`absolute top-[2px] left-[2px] w-3 h-3 rounded-[1px] bg-[var(--bg-panel)] transition-transform duration-150 ${
+          className={`absolute top-[2px] left-[2px] w-3 h-3 rounded-full bg-white shadow-xs transition-transform duration-150 ease-[var(--ease-out-expo)] ${
             checked ? 'translate-x-[14px]' : 'translate-x-0'
           }`}
         />

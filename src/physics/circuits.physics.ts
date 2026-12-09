@@ -37,7 +37,7 @@ export interface OlsFitResult {
   slope: number;
 }
 
-export type ComponentKind = 'resistor' | 'bulb' | 'ntc';
+export type ComponentKind = 'resistor' | 'bulb' | 'ntc' | 'ptc';
 
 export interface ComponentEvalResult {
   voltageV: number;
@@ -70,10 +70,23 @@ export interface SemiconductorLatticeState {
   holes: LatticeElectron[];
 }
 
+export interface PtcElectron extends LatticeElectron {
+  /** 0..1 visual flash when reflected off a heated grain-boundary barrier */
+  bounceFlash: number;
+}
+
+export interface PtcLatticeState {
+  phase: number;
+  barrierStrength: number;
+  electrons: PtcElectron[];
+}
+
 export const PROTECTION_R0_OHM = 2.0;
 export const MAX_SAFE_CURRENT_A = 5.0;
 export const SHORT_CIRCUIT_THRESHOLD_OHM = 0.35;
 export const MAX_SEMICONDUCTOR_PAIRS = 20;
+export const PTC_CURIE_TEMP_C = 45.0;
+export const PTC_GRAIN_BOUNDARIES = [0.26, 0.5, 0.74] as const;
 
 export const BATTERY_PRESETS: Record<
   Exclude<BatteryPresetId, 'custom'>,
@@ -246,6 +259,27 @@ export function evaluateComponent(
     };
   }
 
+  if (kind === 'ptc') {
+    // BaTiO3 ceramic PTC thermistor: flat low resistance (~12–16 Ω) below ~45 °C,
+    // then steep logistic phase-transition surge up to ~152 Ω at 80 °C (self-limiting current).
+    const tClamped = Math.max(5, Math.min(80, ntcTempC));
+    const barrier = computePtcBarrierStrength(tClamped);
+    const rBase = 12.0 + 0.05 * (tClamped - 5);
+    const r = rBase + 136.0 * barrier;
+    const i = u / r;
+    const p = u * i;
+    const tNorm = (tClamped - 5) / 75;
+    return {
+      voltageV: u,
+      currentA: i,
+      resistanceOhm: r,
+      powerW: p,
+      temperatureC: tClamped,
+      brightness: 0,
+      latticeAgitation: 0.12 + 0.88 * tNorm,
+    };
+  }
+
   // NTC Thermistor: exponential Steinhart-Hart Beta drop R(T) = R25 * exp(B * (1/T - 1/T25))
   const tClamped = Math.max(5, Math.min(80, ntcTempC));
   const tK = tClamped + 273.15;
@@ -265,6 +299,18 @@ export function evaluateComponent(
     brightness: 0,
     latticeAgitation: 0.12 + 0.88 * tNorm,
   };
+}
+
+/**
+ * Normalized 0..1 grain-boundary potential barrier height for a PTC thermistor over 5..80 °C.
+ * Stays near 0 below the Curie transition (~45 °C), then surges steeply toward 1 at 80 °C.
+ */
+export function computePtcBarrierStrength(tempC: number): number {
+  const t = Math.max(5, Math.min(80, tempC));
+  const sigmoid = (x: number) => 1 / (1 + Math.exp(-(x - 61.5) / 5.0));
+  const atMin = sigmoid(5);
+  const atMax = sigmoid(80);
+  return Math.max(0, Math.min(1, (sigmoid(t) - atMin) / (atMax - atMin)));
 }
 
 /**
@@ -460,4 +506,121 @@ export function stepSemiconductorLatticeState(
 
   stepPool(state.electrons, electronTargetVx, 0);
   stepPool(state.holes, holeTargetVx, 3.14);
+}
+
+/**
+ * Create initial microscopic PTC ceramic semiconductor state with free electrons
+ * distributed across polycrystalline grains separated by vertical grain boundaries.
+ */
+export function createInitialPtcLatticeState(
+  initialTempC = 25
+): PtcLatticeState {
+  const electrons: PtcElectron[] = [];
+  const count = 16;
+  for (let i = 0; i < count; i++) {
+    // Keep initial positions cleanly inside the 4 crystal grain domains
+    const domain = i % 4;
+    const domainBounds = [
+      [0.04, 0.22],
+      [0.3, 0.46],
+      [0.54, 0.7],
+      [0.78, 0.96],
+    ];
+    const [x0, x1] = domainBounds[domain];
+    const fx = x0 + (((i * 0.37 + 0.18) % 1) * (x1 - x0));
+    const fy = ((i * 0.413 + 0.13) % 0.82) + 0.09;
+    const ang = (i * 2.39996) % (Math.PI * 2);
+    electrons.push({
+      x: fx,
+      y: fy,
+      vx: Math.cos(ang) * 0.1,
+      vy: Math.sin(ang) * 0.1,
+      bounceFlash: 0,
+    });
+  }
+  return {
+    phase: 0,
+    barrierStrength: computePtcBarrierStrength(initialTempC),
+    electrons,
+  };
+}
+
+/**
+ * Step microscopic PTC semiconductor carriers:
+ * - Below ~45 °C: grain boundaries are thin & transparent, electrons drift steadily leftward (- -> +).
+ * - Above 45..80 °C: grain-boundary potential barriers thicken strongly, reflecting most electrons
+ *   rightward so net drift current plummets.
+ */
+export function stepPtcLatticeState(
+  state: PtcLatticeState,
+  dt: number,
+  voltageV: number,
+  tempC: number
+): void {
+  const tClamped = Math.max(5, Math.min(80, tempC));
+  const tNorm = (tClamped - 5) / 75;
+  const barrier = computePtcBarrierStrength(tClamped);
+  state.barrierStrength = barrier;
+
+  const omega = 5.5 + tNorm * 12.0;
+  state.phase = (state.phase + omega * dt) % (Math.PI * 200);
+
+  const u = Math.max(0, voltageV);
+  const uNorm = Math.min(1, u / 12);
+  // Base leftward driving drift under electric field; strongly damped when high barrier traps carriers
+  const driveVx = u > 0.01 ? -(0.14 + uNorm * 0.44) : 0;
+  const thermalWiggle = 0.05 + tNorm * 0.14;
+  // Probability an electron is reflected back when hitting a grain boundary
+  const reflectProb = barrier * 0.93;
+  const wallHalfWidth = 0.012 + barrier * 0.018;
+
+  for (let i = 0; i < state.electrons.length; i++) {
+    const e = state.electrons[i];
+    if (e.bounceFlash > 0) {
+      e.bounceFlash = Math.max(0, e.bounceFlash - dt * 2.6);
+    }
+
+    const jitterX = Math.sin(state.phase * 0.8 + i * 2.13) * thermalWiggle;
+    const jitterY = Math.cos(state.phase * 0.95 + i * 1.67) * thermalWiggle;
+
+    e.vx += (driveVx + jitterX - e.vx) * Math.min(1, dt * 3.4);
+    e.vy += (jitterY - e.vy) * Math.min(1, dt * 2.8);
+
+    const prevX = e.x;
+    e.x += e.vx * dt;
+    e.y += e.vy * dt;
+
+    // Grain-boundary barrier reflection when drifting leftward across a vertical boundary
+    if (u > 0.01 && reflectProb > 0.03 && e.vx < 0) {
+      for (let b = 0; b < PTC_GRAIN_BOUNDARIES.length; b++) {
+        const bx = PTC_GRAIN_BOUNDARIES[b];
+        const rightFace = bx + wallHalfWidth;
+        if (prevX >= rightFace && e.x < rightFace) {
+          // Deterministic per-crossing pseudo-random draw in [0, 1)
+          const hash = Math.abs(
+            Math.sin((i + 1) * 19.73 + (b + 1) * 7.11 + Math.floor(state.phase * 2.3) * 3.17)
+          );
+          const uRand = hash - Math.floor(hash);
+          if (uRand < reflectProb) {
+            e.x = rightFace + 0.004;
+            e.vx = Math.abs(e.vx) * (0.72 + barrier * 0.35) + 0.09;
+            e.vy += (i % 2 === 0 ? 1 : -1) * 0.11;
+            e.bounceFlash = 1.0;
+          }
+          break;
+        }
+      }
+    }
+
+    // Periodic wrap horizontally, reflective top/bottom walls
+    if (e.x < 0) e.x += 1;
+    if (e.x > 1) e.x -= 1;
+    if (e.y < 0.08) {
+      e.y = 0.08;
+      e.vy = Math.abs(e.vy) * 0.75 + 0.02;
+    } else if (e.y > 0.92) {
+      e.y = 0.92;
+      e.vy = -Math.abs(e.vy) * 0.75 - 0.02;
+    }
+  }
 }

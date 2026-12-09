@@ -875,3 +875,101 @@ export function formatEnergyCap(eJ: number): string {
   return `${(eJ * 1e12).toFixed(1)} pJ`;
 }
 
+// ============================================================================
+// Capacitor Combinations: Series & Parallel (Grade 11 KNTT Lesson 21)
+// ============================================================================
+
+export type CapacitorComboTopology = 'series' | 'parallel';
+
+export interface CapacitorComboParams {
+  topology: CapacitorComboTopology;
+  /** Source DC voltage U in Volts (2 - 24 V) */
+  voltageV: number;
+  /** Capacitance C1 in microfarads (10 - 100 uF) */
+  c1MicroF: number;
+  /** Capacitance C2 in microfarads (10 - 100 uF) */
+  c2MicroF: number;
+}
+
+export interface CapacitorComboResult {
+  cEqMicroF: number;
+  qEqMicroC: number;
+  u1V: number;
+  u2V: number;
+  q1MicroC: number;
+  q2MicroC: number;
+  /** Stored electrostatic energy on C1 in millijoules (mJ) */
+  w1MilliJ: number;
+  /** Stored electrostatic energy on C2 in millijoules (mJ) */
+  w2MilliJ: number;
+  /** Total stored electrostatic energy W_eq = 0.5 * C_eq * U^2 in millijoules (mJ) */
+  wEqMilliJ: number;
+}
+
+/**
+ * Exact steady-state solution for two capacitors in series or parallel connected to a DC source U.
+ */
+export function evaluateCapacitorCombo(
+  params: CapacitorComboParams
+): CapacitorComboResult {
+  const U = Math.max(0, params.voltageV);
+  const c1 = Math.max(1e-6, params.c1MicroF);
+  const c2 = Math.max(1e-6, params.c2MicroF);
+
+  let cEqMicroF: number;
+  let u1V: number;
+  let u2V: number;
+  let q1MicroC: number;
+  let q2MicroC: number;
+  let qEqMicroC: number;
+
+  if (params.topology === 'series') {
+    cEqMicroF = (c1 * c2) / (c1 + c2);
+    qEqMicroC = cEqMicroF * U;
+    q1MicroC = qEqMicroC;
+    q2MicroC = qEqMicroC;
+    u1V = q1MicroC / c1;
+    u2V = q2MicroC / c2;
+  } else {
+    cEqMicroF = c1 + c2;
+    u1V = U;
+    u2V = U;
+    q1MicroC = c1 * U;
+    q2MicroC = c2 * U;
+    qEqMicroC = q1MicroC + q2MicroC;
+  }
+
+  // W (mJ) = 0.5 * C (uF) * U^2 (V^2) * 1e-3
+  const w1MilliJ = 0.5 * c1 * u1V * u1V * 1e-3;
+  const w2MilliJ = 0.5 * c2 * u2V * u2V * 1e-3;
+  const wEqMilliJ = 0.5 * cEqMicroF * U * U * 1e-3;
+
+  return {
+    cEqMicroF,
+    qEqMicroC,
+    u1V,
+    u2V,
+    q1MicroC,
+    q2MicroC,
+    w1MilliJ,
+    w2MilliJ,
+    wEqMilliJ,
+  };
+}
+
+export function formatMicroF(cMicroF: number): string {
+  return cMicroF >= 100 ? `${cMicroF.toFixed(0)} μF` : `${cMicroF.toFixed(1)} μF`;
+}
+
+export function formatMicroC(qMicroC: number): string {
+  return Math.abs(qMicroC) >= 100
+    ? `${qMicroC.toFixed(0)} μC`
+    : `${qMicroC.toFixed(1)} μC`;
+}
+
+export function formatMilliJ(wMilliJ: number): string {
+  if (wMilliJ >= 10) return `${wMilliJ.toFixed(1)} mJ`;
+  return `${wMilliJ.toFixed(2)} mJ`;
+}
+
+

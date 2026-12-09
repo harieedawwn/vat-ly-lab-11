@@ -3,10 +3,13 @@ import {
   findRisingZeroCrossing,
 } from '../../physics/acoustics.physics';
 import {
+  clearCleanStage,
   drawHaloLabel,
   drawSphere,
-  PALETTE,
+  getCanvasTheme,
+  isCanvasDarkMode,
   strokeShadedTube,
+  type CanvasTheme,
 } from '../../render/materials';
 import type { CanvasSize } from '../../types/lab.types';
 
@@ -24,6 +27,7 @@ export interface OscilloscopeRenderState {
   liveSamples: Float32Array<ArrayBuffer> | null;
   liveSampleRate: number;
   liveSignalScaleVolts: number;
+  isDark?: boolean;
 }
 
 export interface ForkHitRect {
@@ -41,38 +45,10 @@ const FONT_UI = '"Be Vietnam Pro", system-ui, sans-serif';
 export function drawAcousticsGrid(
   ctx: CanvasRenderingContext2D,
   w: number,
-  h: number
+  h: number,
+  isDark: boolean = isCanvasDarkMode()
 ): void {
-  ctx.fillStyle = PALETTE.paper;
-  ctx.fillRect(0, 0, w, h);
-
-  const minor = 24;
-  ctx.beginPath();
-  for (let x = minor; x < w; x += minor) {
-    ctx.moveTo(x + 0.5, 0);
-    ctx.lineTo(x + 0.5, h);
-  }
-  for (let y = minor; y < h; y += minor) {
-    ctx.moveTo(0, y + 0.5);
-    ctx.lineTo(w, y + 0.5);
-  }
-  ctx.strokeStyle = '#e7eff6';
-  ctx.lineWidth = 1;
-  ctx.stroke();
-
-  const major = 120;
-  ctx.beginPath();
-  for (let x = major; x < w; x += major) {
-    ctx.moveTo(x + 0.5, 0);
-    ctx.lineTo(x + 0.5, h);
-  }
-  for (let y = major; y < h; y += major) {
-    ctx.moveTo(0, y + 0.5);
-    ctx.lineTo(w, y + 0.5);
-  }
-  ctx.strokeStyle = '#dbe6f0';
-  ctx.lineWidth = 1;
-  ctx.stroke();
+  clearCleanStage(ctx, w, h, isDark);
 }
 
 export function getOscilloscopeForkHitRect(size: CanvasSize): ForkHitRect {
@@ -140,7 +116,8 @@ function drawTuningForkApparatus(
   ctx: CanvasRenderingContext2D,
   forkX: number,
   boxTopY: number,
-  state: OscilloscopeRenderState
+  state: OscilloscopeRenderState,
+  theme: CanvasTheme
 ): { prongMidY: number; prongHalfW: number } {
   const boxW = 92;
   const boxH = 44;
@@ -231,7 +208,7 @@ function drawTuningForkApparatus(
     const maxBend = ampVib * 5.6;
     for (const frac of [0.55, 1.0]) {
       ctx.save();
-      ctx.strokeStyle = '#64748b';
+      ctx.strokeStyle = theme.isDark ? '#cbd5e1' : '#64748b';
       ctx.globalAlpha = blurAlpha * (1.2 - frac * 0.55);
       ctx.lineWidth = 3.6;
       ctx.lineCap = 'round';
@@ -298,7 +275,8 @@ function drawTuningForkApparatus(
   if (state.showForkHint) {
     drawHaloLabel(ctx, 'Bấm để gõ', forkX, prongTopY - 18, {
       size: 11.5,
-      color: PALETTE.blueDeep,
+      color: theme.blue,
+      halo: theme.halo,
     });
   }
 
@@ -308,7 +286,7 @@ function drawTuningForkApparatus(
     state.activeNoteLabel ? `Âm thoa ${state.activeNoteLabel}` : 'Nguồn âm tự chỉnh',
     forkX,
     boxTopY + boxH + 17,
-    { size: 11.5, color: PALETTE.inkSoft }
+    { size: 11.5, color: theme.inkSoft, halo: theme.halo }
   );
   ctx.restore();
 
@@ -429,7 +407,9 @@ export function renderOscilloscopeScene(
   state: OscilloscopeRenderState
 ): void {
   const { width, height } = size;
-  drawAcousticsGrid(ctx, width, height);
+  const isDark = state.isDark ?? isCanvasDarkMode();
+  const theme = getCanvasTheme(isDark);
+  drawAcousticsGrid(ctx, width, height, isDark);
 
   const stageTop = 70;
   const stageBottom = height - 72;
@@ -456,7 +436,13 @@ export function renderOscilloscopeScene(
   // 1. Left Apparatus: Brushed-steel Tuning Fork on Warm Wooden Box + Microphone on Stand
   const forkX = leftZoneW * 0.40;
   const boxTopY = centerY + 38;
-  const { prongMidY, prongHalfW } = drawTuningForkApparatus(ctx, forkX, boxTopY, state);
+  const { prongMidY, prongHalfW } = drawTuningForkApparatus(
+    ctx,
+    forkX,
+    boxTopY,
+    state,
+    theme
+  );
 
   // Subtle green sound wavefront arcs moving from fork prongs toward microphone
   const micX = Math.min(bezelX - 38, forkX + 94);
@@ -467,7 +453,7 @@ export function renderOscilloscopeScene(
   for (let i = 0; i < 4; i++) {
     const r = ((state.t * 64 + i * 20) % 80) + 10;
     const alpha = (1 - r / 92) * (0.22 + ampVib * 0.52);
-    ctx.strokeStyle = PALETTE.green;
+    ctx.strokeStyle = theme.green;
     ctx.globalAlpha = Math.max(0, alpha);
     ctx.lineWidth = 1.5;
     ctx.beginPath();

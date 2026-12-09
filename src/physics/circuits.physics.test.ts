@@ -4,12 +4,15 @@ import {
   BATTERY_PRESETS,
   computeBatteryOls,
   computeNtcCarrierPairCount,
+  computePtcBarrierStrength,
+  createInitialPtcLatticeState,
   createInitialSemiconductorLatticeState,
   evaluateBatteryCircuit,
   evaluateComponent,
   MAX_SAFE_CURRENT_A,
   PROTECTION_R0_OHM,
   sampleNoisyMeasurement,
+  stepPtcLatticeState,
   stepSemiconductorLatticeState,
   type RecordedPoint,
 } from './circuits.physics.ts';
@@ -120,5 +123,45 @@ describe('circuits.physics', () => {
       semi.activePairs;
     assert.ok(meanElectronVx < -0.1, 'free electrons should drift leftward');
     assert.ok(meanHoleVx > 0.1, 'holes should drift rightward (opposite to electrons)');
+  });
+
+  it('models PTC thermistor with low steady resistance below 45 C, sharp surge to 120-160 Ohm at 80 C, and grain-boundary blocking', () => {
+    const ptcCold = evaluateComponent('ptc', 6, 10);
+    const ptcRoom = evaluateComponent('ptc', 6, 25);
+    const ptcKnee = evaluateComponent('ptc', 6, 42);
+    const ptcHot = evaluateComponent('ptc', 6, 80);
+
+    // Low steady resistance (~12-16.5 Ohm) below transition threshold
+    assert.ok(ptcCold.resistanceOhm >= 12 && ptcCold.resistanceOhm <= 14);
+    assert.ok(ptcRoom.resistanceOhm >= 12 && ptcRoom.resistanceOhm <= 16);
+    assert.ok(ptcKnee.resistanceOhm <= 18);
+
+    // Sharp surge at 80 C (~120-160 Ohm) causing strong self-limiting current drop
+    assert.ok(ptcHot.resistanceOhm >= 120 && ptcHot.resistanceOhm <= 165);
+    assert.ok(ptcHot.currentA < ptcRoom.currentA * 0.15);
+
+    // Barrier strength low below 45 C, near 1 at 80 C
+    assert.ok(computePtcBarrierStrength(25) < 0.05);
+    assert.ok(computePtcBarrierStrength(80) > 0.95);
+
+    // Microscopic grain-boundary barriers reduce net leftward electron drift at 80 C vs 25 C
+    const coldLat = createInitialPtcLatticeState(25);
+    const hotLat = createInitialPtcLatticeState(80);
+    let coldCrossings = 0;
+    let hotCrossings = 0;
+    for (let i = 0; i < 180; i++) {
+      const prevCold = coldLat.electrons.map((e) => e.x);
+      const prevHot = hotLat.electrons.map((e) => e.x);
+      stepPtcLatticeState(coldLat, 1 / 60, 8.0, 25);
+      stepPtcLatticeState(hotLat, 1 / 60, 8.0, 80);
+      for (let j = 0; j < coldLat.electrons.length; j++) {
+        if (prevCold[j] < 0.1 && coldLat.electrons[j].x > 0.9) coldCrossings++;
+        if (prevHot[j] < 0.1 && hotLat.electrons[j].x > 0.9) hotCrossings++;
+      }
+    }
+    assert.ok(
+      coldCrossings > hotCrossings,
+      `expected more electron wrap-crossings at 25 C (${coldCrossings}) than at 80 C (${hotCrossings})`
+    );
   });
 });

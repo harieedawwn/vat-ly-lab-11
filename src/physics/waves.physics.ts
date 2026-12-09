@@ -1,6 +1,8 @@
 export const TWO_PI = Math.PI * 2;
 export const STANDING_STRING_LENGTH_CM = 100;
-export const STANDING_WAVE_SPEED_CMS = 100;
+export const STANDING_WAVE_SPEED_CMS = 600;
+export const STANDING_BLUR_START_HZ = 3.5;
+export const STANDING_BLUR_FULL_HZ = 12.0;
 
 export type BoundaryType = 'fixed-fixed' | 'fixed-free';
 
@@ -250,9 +252,9 @@ export function analyzeStandingWave(
 
   // Check proximity to an exact integer harmonic n
   let harmonicIndex: number | null = null;
-  for (let n = 1; n <= 12; n++) {
+  for (let n = 1; n <= 20; n++) {
     const fn = standingHarmonicFrequency(n, params.boundary, params.speedCmS, L);
-    if (Math.abs(params.frequencyHz - fn) < 0.015) {
+    if (Math.abs(params.frequencyHz - fn) < 0.04) {
       harmonicIndex = n;
       break;
     }
@@ -264,4 +266,23 @@ export function analyzeStandingWave(
     nodePositionsCm,
     antinodePositionsCm,
   };
+}
+
+/**
+ * Persistence-of-vision motion blur blend factor in [0, 1] as a function of
+ * apparent visual frequency fVisual = frequencyHz * speedMultiplier.
+ * Returns 0 for fVisual <= 3.5 Hz (crisp single oscillating string),
+ * smoothly ramps via Hermite smoothstep to 1.0 at 12.0 Hz (saturated).
+ */
+export function computeStandingBlurFactor(fVisualHz: number): number {
+  if (!Number.isFinite(fVisualHz) || fVisualHz <= STANDING_BLUR_START_HZ) {
+    return 0;
+  }
+  if (fVisualHz >= STANDING_BLUR_FULL_HZ) {
+    return 1;
+  }
+  const u =
+    (fVisualHz - STANDING_BLUR_START_HZ) /
+    (STANDING_BLUR_FULL_HZ - STANDING_BLUR_START_HZ);
+  return u * u * (3 - 2 * u);
 }

@@ -10,6 +10,7 @@ import {
   createInitialCapacitorState,
   EPSILON_0,
   evaluateCapacitor,
+  evaluateCapacitorCombo,
   K_COULOMB,
   PLATE_LENGTH_M,
   sampleBeamAtTime,
@@ -198,6 +199,44 @@ describe('electricField.physics', () => {
     const depleted = evaluateCapacitor(st, dischargeParams);
     assert.ok(depleted.voltageV < 0.05);
     assert.ok(depleted.bulbGlow < 0.02);
+  });
+
+  it('evaluates series and parallel capacitor combinations accurately (C_eq, Q, U, W)', () => {
+    const series = evaluateCapacitorCombo({
+      topology: 'series',
+      voltageV: 12,
+      c1MicroF: 20,
+      c2MicroF: 60,
+    });
+    assert.ok(Math.abs(series.cEqMicroF - 15) < 1e-9);
+    assert.ok(Math.abs(series.qEqMicroC - 180) < 1e-9);
+    assert.equal(series.q1MicroC, series.qEqMicroC);
+    assert.equal(series.q2MicroC, series.qEqMicroC);
+    assert.ok(Math.abs(series.u1V - 9) < 1e-9);
+    assert.ok(Math.abs(series.u2V - 3) < 1e-9);
+    assert.ok(series.u1V > series.u2V, 'Smaller capacitor in series must carry larger voltage');
+    assert.ok(Math.abs(series.u1V + series.u2V - 12) < 1e-9);
+    assert.ok(Math.abs(series.w1MilliJ - 0.81) < 1e-9);
+    assert.ok(Math.abs(series.w2MilliJ - 0.27) < 1e-9);
+    assert.ok(Math.abs(series.wEqMilliJ - 1.08) < 1e-9);
+    assert.ok(Math.abs(series.w1MilliJ + series.w2MilliJ - series.wEqMilliJ) < 1e-9);
+
+    const parallel = evaluateCapacitorCombo({
+      topology: 'parallel',
+      voltageV: 12,
+      c1MicroF: 20,
+      c2MicroF: 60,
+    });
+    assert.ok(Math.abs(parallel.cEqMicroF - 80) < 1e-9);
+    assert.equal(parallel.u1V, 12);
+    assert.equal(parallel.u2V, 12);
+    assert.ok(Math.abs(parallel.q1MicroC - 240) < 1e-9);
+    assert.ok(Math.abs(parallel.q2MicroC - 720) < 1e-9);
+    assert.ok(Math.abs(parallel.qEqMicroC - 960) < 1e-9);
+    assert.ok(Math.abs(parallel.w1MilliJ - 1.44) < 1e-9);
+    assert.ok(Math.abs(parallel.w2MilliJ - 4.32) < 1e-9);
+    assert.ok(Math.abs(parallel.wEqMilliJ - 5.76) < 1e-9);
+    assert.ok(Math.abs(parallel.w1MilliJ + parallel.w2MilliJ - parallel.wEqMilliJ) < 1e-9);
   });
 });
 

@@ -7,8 +7,11 @@ import {
   drawGrabAffordance,
   drawHaloLabel,
   drawSphere,
+  getCanvasTheme,
+  isCanvasDarkMode,
   PALETTE,
   strokeShadedTube,
+  type CanvasTheme,
 } from '../../render/materials';
 import type { CanvasSize } from '../../types/lab.types';
 import { drawAcousticsGrid } from './oscilloscope.renderer';
@@ -24,6 +27,7 @@ export interface TubeRenderState {
   isDraggingPiston: boolean;
   showPistonHint: boolean;
   isAudioActive: boolean;
+  isDark?: boolean;
 }
 
 export interface TubeHitGeometry {
@@ -281,7 +285,8 @@ function drawLedDecibelMeter(
   meterTop: number,
   meterBottom: number,
   decibelLevel: number,
-  isAtResonance: boolean
+  isAtResonance: boolean,
+  theme: CanvasTheme
 ): void {
   const meterW = 34;
   const meterH = meterBottom - meterTop;
@@ -343,31 +348,32 @@ function drawLedDecibelMeter(
   ctx.textBaseline = 'middle';
   for (let db = 40; db <= 90; db += 10) {
     const ty = Math.round(meterBottom - ((db - minDb) / (maxDb - minDb)) * meterH) + 0.5;
-    ctx.strokeStyle = '#94a3b8';
+    ctx.strokeStyle = theme.axis;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(meterX + meterW + 6, ty);
     ctx.lineTo(meterX + meterW + 12, ty);
     ctx.stroke();
 
-    ctx.fillStyle = db >= 80 ? PALETTE.red : PALETTE.muted;
+    ctx.fillStyle = db >= 80 ? theme.red : theme.muted;
     ctx.fillText(`${db} dB`, meterX + meterW + 15, ty);
   }
 
   // Live numeric dB readout above meter
   const readoutColor =
     decibelLevel >= 80
-      ? PALETTE.red
+      ? theme.red
       : decibelLevel >= 68
-        ? PALETTE.amber
-        : PALETTE.green;
+        ? theme.amber
+        : theme.green;
   drawHaloLabel(ctx, `${decibelLevel.toFixed(1)} dB`, meterX + meterW / 2, meterTop - 18, {
     size: 13,
     color: readoutColor,
+    halo: theme.halo,
     mono: true,
   });
 
-  // Subtle "Cộng hưởng!" pill cleanly above dB readout when near resonance peak
+  // Subtle "Cộng hưởng!" badge cleanly above dB readout when near resonance peak
   if (isAtResonance) {
     const pillW = 94;
     const pillH = 22;
@@ -386,7 +392,8 @@ function drawLedDecibelMeter(
 
   drawHaloLabel(ctx, 'Mức cường độ', meterX + meterW / 2, meterBottom + 18, {
     size: 11,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
+    halo: theme.halo,
   });
   ctx.restore();
 }
@@ -397,7 +404,9 @@ export function renderResonanceTubeScene(
   state: TubeRenderState
 ): void {
   const { width, height } = size;
-  drawAcousticsGrid(ctx, width, height);
+  const isDark = state.isDark ?? isCanvasDarkMode();
+  const theme = getCanvasTheme(isDark);
+  drawAcousticsGrid(ctx, width, height, isDark);
 
   const geom = getTubeHitGeometry(size);
   const { tubeLeft, tubeRight, tubeTopY, tubeBottomY, mmToY } = geom;
@@ -446,7 +455,8 @@ export function renderResonanceTubeScene(
   }
   drawHaloLabel(ctx, 'mm', rulerRight - 14, tubeTopY - 14, {
     size: 10.5,
-    color: PALETTE.muted,
+    color: theme.muted,
+    halo: theme.halo,
     mono: true,
     align: 'right',
   });
@@ -468,13 +478,14 @@ export function renderResonanceTubeScene(
     drawHaloLabel(ctx, `${label} = ${mm}`, rulerRight - rulerW - 12, py, {
       size: 11,
       color,
+      halo: theme.halo,
       mono: true,
       align: 'right',
     });
     ctx.restore();
   };
-  drawRecordedMark(state.recordedL1Mm, 'l₁', PALETTE.blue);
-  drawRecordedMark(state.recordedL2Mm, 'l₂', PALETTE.amber);
+  drawRecordedMark(state.recordedL1Mm, 'l₁', theme.blue);
+  drawRecordedMark(state.recordedL2Mm, 'l₂', theme.amber);
 
   // 2. Pulley & Suspension Cord above tube
   const meterX = Math.min(width - 116, tubeRight + 128);
@@ -494,19 +505,29 @@ export function renderResonanceTubeScene(
   ctx.fillStyle = 'rgba(15, 25, 40, 0.08)';
   ctx.fillRect(tubeLeft + 4, tubeTopY + 3, tubeW, tubeBottomY - tubeTopY);
 
-  // Subtle translucent glass body gradient
+  // Subtle translucent glass body gradient (calibrated so acrylic gleams cleanly in both Light & Dark Mode)
   const glassGrad = ctx.createLinearGradient(tubeLeft, 0, tubeRight, 0);
-  glassGrad.addColorStop(0, 'rgba(186, 214, 240, 0.36)');
-  glassGrad.addColorStop(0.18, 'rgba(255, 255, 255, 0.72)');
-  glassGrad.addColorStop(0.55, 'rgba(241, 248, 255, 0.42)');
-  glassGrad.addColorStop(0.84, 'rgba(255, 255, 255, 0.65)');
-  glassGrad.addColorStop(1, 'rgba(170, 202, 232, 0.38)');
+  if (isDark) {
+    glassGrad.addColorStop(0, 'rgba(148, 184, 224, 0.18)');
+    glassGrad.addColorStop(0.18, 'rgba(226, 240, 255, 0.24)');
+    glassGrad.addColorStop(0.55, 'rgba(148, 184, 224, 0.10)');
+    glassGrad.addColorStop(0.84, 'rgba(226, 240, 255, 0.20)');
+    glassGrad.addColorStop(1, 'rgba(148, 184, 224, 0.16)');
+  } else {
+    glassGrad.addColorStop(0, 'rgba(186, 214, 240, 0.36)');
+    glassGrad.addColorStop(0.18, 'rgba(255, 255, 255, 0.72)');
+    glassGrad.addColorStop(0.55, 'rgba(241, 248, 255, 0.42)');
+    glassGrad.addColorStop(0.84, 'rgba(255, 255, 255, 0.65)');
+    glassGrad.addColorStop(1, 'rgba(170, 202, 232, 0.38)');
+  }
   ctx.fillStyle = glassGrad;
   ctx.fillRect(tubeLeft, tubeTopY, tubeW, tubeBottomY - tubeTopY);
 
   // Slight air-column resonance glow tint below piston
   if (acoustics.resonanceFactor > 0.08) {
-    ctx.fillStyle = `rgba(28, 126, 214, ${(acoustics.resonanceFactor * 0.13).toFixed(3)})`;
+    ctx.fillStyle = isDark
+      ? `rgba(96, 165, 250, ${(acoustics.resonanceFactor * 0.18).toFixed(3)})`
+      : `rgba(28, 126, 214, ${(acoustics.resonanceFactor * 0.13).toFixed(3)})`;
     ctx.fillRect(tubeLeft + 2, pistonY, tubeW - 4, tubeBottomY - pistonY);
   }
 
@@ -546,7 +567,7 @@ export function renderResonanceTubeScene(
     ctx.fill();
 
     // Active oscillating standing wave curves
-    ctx.strokeStyle = PALETTE.blue;
+    ctx.strokeStyle = theme.blue;
     ctx.lineWidth = 2.1;
     for (const sign of [-1, 1]) {
       ctx.beginPath();
@@ -614,15 +635,15 @@ export function renderResonanceTubeScene(
   ctx.stroke();
 
   // Specular white glass reflection streaks OVER interior & piston for genuine transparent acrylic look
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.56)';
+  ctx.fillStyle = isDark ? 'rgba(226, 240, 255, 0.24)' : 'rgba(255, 255, 255, 0.56)';
   ctx.fillRect(tubeLeft + 7, tubeTopY + 4, 5, tubeBottomY - tubeTopY - 8);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.30)';
+  ctx.fillStyle = isDark ? 'rgba(226, 240, 255, 0.12)' : 'rgba(255, 255, 255, 0.30)';
   ctx.fillRect(tubeLeft + 15, tubeTopY + 4, 2, tubeBottomY - tubeTopY - 8);
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.35)';
+  ctx.fillStyle = isDark ? 'rgba(226, 240, 255, 0.16)' : 'rgba(255, 255, 255, 0.35)';
   ctx.fillRect(tubeRight - 10, tubeTopY + 4, 3, tubeBottomY - tubeTopY - 8);
 
   // Outer crisp glass cylinder walls
-  ctx.strokeStyle = '#475569';
+  ctx.strokeStyle = isDark ? '#94a3b8' : '#475569';
   ctx.lineWidth = 2.1;
   ctx.beginPath();
   ctx.moveTo(tubeLeft, tubeTopY);
@@ -647,8 +668,8 @@ export function renderResonanceTubeScene(
   }
 
   // Pointer needle from piston face to etched millimeter ruler
-  ctx.strokeStyle = PALETTE.blue;
-  ctx.fillStyle = PALETTE.blue;
+  ctx.strokeStyle = theme.blue;
+  ctx.fillStyle = theme.blue;
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(tubeLeft, pistonY);
@@ -673,7 +694,8 @@ export function renderResonanceTubeScene(
 
   drawHaloLabel(ctx, `${state.pistonMm} mm`, tubeRight + 12, pistonY - 4, {
     size: 12,
-    color: state.isDraggingPiston ? PALETTE.blue : PALETTE.ink,
+    color: state.isDraggingPiston ? theme.blue : theme.ink,
+    halo: theme.halo,
     mono: true,
     align: 'left',
   });
@@ -681,7 +703,8 @@ export function renderResonanceTubeScene(
   if (state.showPistonHint) {
     drawHaloLabel(ctx, 'Kéo pit-tông', tubeRight + 12, pistonY - 22, {
       size: 10.5,
-      color: PALETTE.blueDeep,
+      color: theme.blue,
+      halo: theme.halo,
       align: 'left',
     });
   }
@@ -704,6 +727,7 @@ export function renderResonanceTubeScene(
     tubeTopY + 34,
     tubeBottomY,
     acoustics.decibelLevel,
-    isAtResonance
+    isAtResonance,
+    theme
   );
 }

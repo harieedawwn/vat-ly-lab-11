@@ -5,7 +5,11 @@ import { ControlPanel } from '../../components/ControlPanel';
 import { PlaybackBar } from '../../components/PlaybackBar';
 import { Slider } from '../../components/Slider';
 import { Toggle } from '../../components/Toggle';
+import { ZoomControls } from '../../components/ZoomControls';
+import { useTheme } from '../../contexts/ThemeContext';
 import { usePhysicsCanvas } from '../../hooks/usePhysicsCanvas';
+
+const ACOUSTICS_SPEED_PRESETS = [0.25, 0.5, 1];
 import { useWebAudio } from '../../hooks/useWebAudio';
 import {
   computeMeasuredSpeed,
@@ -43,6 +47,7 @@ const NOTE_VIETNAMESE_LABELS: Record<TuningForkNote['note'], string> = {
 };
 
 export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
+  const { isDark } = useTheme();
   const [subMode, setSubMode] = useState<AcousticsSubMode>('oscilloscope');
 
   // Mode 1: Oscilloscope + Tuning Forks
@@ -85,6 +90,7 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
   const canvasSizeRef = useRef<CanvasSize>({ width: 0, height: 0, dpr: 1 });
 
   const stateRef = useRef({
+    isDark,
     subMode,
     oscFreq,
     activeNote,
@@ -100,6 +106,7 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
     isAudioActive: audio.isAudioEnabled && !audio.isMuted,
   });
   stateRef.current = {
+    isDark,
     subMode,
     oscFreq,
     activeNote,
@@ -170,6 +177,7 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
           liveSamples: live.hasLiveSignal ? analyserBufRef.current : null,
           liveSampleRate: live.sampleRate,
           liveSignalScaleVolts: 1,
+          isDark: s.isDark,
         });
       } else {
         renderResonanceTubeScene(ctx, size, {
@@ -183,6 +191,7 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
           isDraggingPiston: s.isDraggingPiston,
           showPistonHint: !hasDraggedPistonRef.current,
           isAudioActive: s.isAudioActive,
+          isDark: s.isDark,
         });
       }
     },
@@ -222,12 +231,13 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
     }
   }, []);
 
-  const { containerRef, canvasRef, playback, requestRender } = usePhysicsCanvas({
+  const { containerRef, canvasRef, playback, camera, clientToWorld, requestRender } = usePhysicsCanvas({
     step,
     render,
     onReset: handleReset,
     onReadoutTick: updateReadoutDom,
     initialPlaying: true,
+    speedPresets: ACOUSTICS_SPEED_PRESETS,
   });
 
   useEffect(() => {
@@ -250,6 +260,7 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
     isDraggingPiston,
     audio.isAudioEnabled,
     audio.isMuted,
+    isDark,
   ]);
 
   const handleSelectNote = (item: TuningForkNote) => {
@@ -291,9 +302,7 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
 
   // Direct pointer interaction: click tuning fork (Mode 1) OR drag piston vertically (Mode 2)
   const handleCanvasPointerDown = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const { x, y } = clientToWorld(e.clientX, e.clientY);
 
     if (subMode === 'oscilloscope') {
       const forkRect = getOscilloscopeForkHitRect(canvasSizeRef.current);
@@ -325,9 +334,7 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
   };
 
   const handleCanvasPointerMove = (e: ReactPointerEvent<HTMLCanvasElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const { x, y } = clientToWorld(e.clientX, e.clientY);
 
     if (subMode === 'oscilloscope') {
       const forkRect = getOscilloscopeForkHitRect(canvasSizeRef.current);
@@ -473,6 +480,11 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
           ))}
         </div>
 
+        {/* Bottom-left compact camera zoom controls */}
+        <div className="absolute bottom-3.5 left-4 z-10">
+          <ZoomControls camera={camera} />
+        </div>
+
         {/* Bottom-center compact floating playback bar */}
         <div className="absolute bottom-3.5 left-1/2 -translate-x-1/2 z-10">
           <PlaybackBar playback={playback} />
@@ -566,7 +578,7 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
                       onClick={() => handleSelectNote(item)}
                       className={`h-7 px-0.5 text-[10.5px] font-medium rounded-[3px] border whitespace-nowrap transition-colors cursor-pointer ${
                         selected
-                          ? 'bg-[var(--ink-primary)] text-white border-[var(--ink-primary)]'
+                          ? 'bg-[var(--ink-primary)] text-[var(--bg-panel)] border-[var(--ink-primary)]'
                           : 'bg-[var(--bg-subtle)] text-[var(--ink-primary)] border-[var(--hairline-strong)] hover:bg-[var(--bg-app)]'
                       }`}
                     >
@@ -683,7 +695,7 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
               onClick={handleToggleAudioPower}
               className={`h-8 w-full px-2 text-[12px] font-medium rounded-[3px] border whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                 isSoundPlayingNow
-                  ? 'bg-[var(--ink-primary)] text-white border-[var(--ink-primary)]'
+                  ? 'bg-[var(--ink-primary)] text-[var(--bg-panel)] border-[var(--ink-primary)]'
                   : 'bg-[var(--phys-blue)] text-white border-[var(--phys-blue)]'
               }`}
             >

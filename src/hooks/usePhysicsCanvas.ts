@@ -1,11 +1,24 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { setMaterialsDpr } from '../render/materials';
-import type { CanvasSize, PlaybackControls } from '../types/lab.types';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { getCanvasTheme, isCanvasDarkMode, setMaterialsDpr } from '../render/materials';
+import type { CameraControls, CanvasSize, PlaybackControls } from '../types/lab.types';
+import {
+  DEFAULT_CAMERA,
+  clampCameraOffset,
+  clientToStage as convertClientToStage,
+  clientToWorld as convertClientToWorld,
+  panCamera,
+  pinchCamera,
+  zoomCameraAtPoint,
+  type CameraState,
+  type Point2D,
+} from '../utils/camera.utils';
 
 export const FIXED_DT = 1 / 120;
 const MAX_FRAME_DT = 0.05;
 const READOUT_INTERVAL_MS = 80; // ~12.5 Hz throttled UI numeric update
 const STEP_ONCE_SUBSTEPS = 3; // 0.025 s per manual step click
+const DEFAULT_SPEED_PRESETS = [0.25, 0.5, 1];
+const PAN_THRESHOLD_PX = 3;
 
 interface UsePhysicsCanvasOptions {
   step: (dt: number) => void;
@@ -13,6 +26,23 @@ interface UsePhysicsCanvasOptions {
   onReset?: () => void;
   onReadoutTick?: () => void;
   initialPlaying?: boolean;
+  speedPresets?: number[];
+  initialSpeed?: number;
+}
+
+interface ActivePanState {
+  pointerId: number;
+  startStage: Point2D;
+  lastStage: Point2D;
+  moved: boolean;
+  capturedByPan: boolean;
+}
+
+function isRotatedLandscapeActive(): boolean {
+  return (
+    typeof document !== 'undefined' &&
+    document.documentElement.dataset.rotatedLandscape === 'true'
+  );
 }
 
 export function usePhysicsCanvas({
@@ -21,18 +51,31 @@ export function usePhysicsCanvas({
   onReset,
   onReadoutTick,
   initialPlaying = true,
+  speedPresets = DEFAULT_SPEED_PRESETS,
+  initialSpeed = 1,
 }: UsePhysicsCanvasOptions) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  const normalizedPresets = useMemo(
+    () => (speedPresets.length > 0 ? speedPresets : DEFAULT_SPEED_PRESETS),
+    [speedPresets],
+  );
+
   const [isPlaying, setIsPlaying] = useState(initialPlaying);
-  const [isSlowMo, setIsSlowMo] = useState(false);
+  const [speedMultiplier, setSpeedMultiplierState] = useState(initialSpeed);
+  const [cameraState, setCameraState] = useState<CameraState>(DEFAULT_CAMERA);
 
   const isPlayingRef = useRef(initialPlaying);
-  const isSlowMoRef = useRef(false);
+  const speedMultiplierRef = useRef(initialSpeed);
+  const cameraRef = useRef<CameraState>(DEFAULT_CAMERA);
   const dirtyRef = useRef(true);
   const sizeRef = useRef<CanvasSize>({ width: 0, height: 0, dpr: 1 });
   const accumulatorRef = useRef(0);
+
+  const spacePressedRef = useRef(false);
+  const activeTouchesRef = useRef<Map<number, Point2D>>(new Map());
+  const panStateRef = useRef<ActivePanState | null>(null);
 
   const callbacksRef = useRef({ step, render, onReset, onReadoutTick });
   callbacksRef.current = { step, render, onReset, onReadoutTick };
@@ -43,16 +86,80 @@ export function usePhysicsCanvas({
     if (!canvas || size.width <= 0 || size.height <= 0) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+
     ctx.setTransform(size.dpr, 0, 0, size.dpr, 0, 0);
+
+    // Clear full viewport with clean stage background before camera transform
+    const theme = getCanvasTheme(isCanvasDarkMode());
+    ctx.fillStyle = theme.stageBg;
+    ctx.fillRect(0, 0, size.width, size.height);
+
+    const cam = cameraRef.current;
+    ctx.save();
+    ctx.translate(cam.offsetX, cam.offsetY);
+    ctx.scale(cam.scale, cam.scale);
     callbacksRef.current.render(ctx, size);
+    ctx.restore();
+
     dirtyRef.current = false;
   }, []);
+
+  const applyCamera = useCallback(
+    (next: CameraState) => {
+      cameraRef.current = next;
+      setCameraState((prev) =>
+        Math.abs(prev.scale - next.scale) < 1e-4 &&
+        Math.abs(prev.offsetX - next.offsetX) < 0.25 &&
+        Math.abs(prev.offsetY - next.offsetY) < 0.25
+          ? prev
+          : next,
+      );
+      dirtyRef.current = true;
+      drawNow();
+    },
+    [drawNow],
+  );
 
   const requestRender = useCallback(() => {
     dirtyRef.current = true;
   }, []);
 
-  // ResizeObserver for crisp HiDPI scaling without layout flicker
+  const clientToStage = useCallback((clientX: number, clientY: number): Point2D => {
+    const canvas = canvasRef.current;
+    const size = sizeRef.current;
+    if (!canvas || size.width <= 0 || size.height <= 0) {
+      return { x: 0, y: 0 };
+    }
+    const rect = canvas.getBoundingClientRect();
+    return convertClientToStage(
+      clientX,
+      clientY,
+      rect,
+      size.width,
+      size.height,
+      isRotatedLandscapeActive(),
+    );
+  }, []);
+
+  const clientToWorld = useCallback((clientX: number, clientY: number): Point2D => {
+    const canvas = canvasRef.current;
+    const size = sizeRef.current;
+    if (!canvas || size.width <= 0 || size.height <= 0) {
+      return { x: 0, y: 0 };
+    }
+    const rect = canvas.getBoundingClientRect();
+    return convertClientToWorld(
+      clientX,
+      clientY,
+      rect,
+      size.width,
+      size.height,
+      cameraRef.current,
+      isRotatedLandscapeActive(),
+    );
+  }, []);
+
+  // ResizeObserver for crisp HiDPI scaling without layout flicker (rotation-safe)
   useEffect(() => {
     const container = containerRef.current;
     const canvas = canvasRef.current;
@@ -75,12 +182,14 @@ export function usePhysicsCanvas({
       canvas.style.height = `${h}px`;
 
       sizeRef.current = { width: w, height: h, dpr };
+      const clamped = clampCameraOffset(cameraRef.current, w, h);
+      cameraRef.current = clamped;
+      setCameraState(clamped);
       drawNow();
     };
 
-    const rect = container.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      updateSize(rect.width, rect.height);
+    if (container.clientWidth > 0 && container.clientHeight > 0) {
+      updateSize(container.clientWidth, container.clientHeight);
     }
 
     const observer = new ResizeObserver((entries) => {
@@ -93,8 +202,257 @@ export function usePhysicsCanvas({
     });
 
     observer.observe(container);
-    return () => observer.disconnect();
+
+    const themeObserver = new MutationObserver(() => {
+      dirtyRef.current = true;
+      drawNow();
+    });
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
+
+    return () => {
+      observer.disconnect();
+      themeObserver.disconnect();
+    };
   }, [drawNow]);
+
+  // Camera wheel zoom, desktop pan (background / Space / middle-mouse), and 2-finger pinch+pan
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') {
+          spacePressedRef.current = true;
+        }
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') {
+        spacePressedRef.current = false;
+      }
+    };
+
+    const handleWindowBlur = () => {
+      spacePressedRef.current = false;
+      activeTouchesRef.current.clear();
+      panStateRef.current = null;
+    };
+
+    const handleWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      const size = sizeRef.current;
+      if (size.width <= 0 || size.height <= 0) return;
+
+      const stagePt = clientToStage(e.clientX, e.clientY);
+      const zoomFactor = Math.exp(-e.deltaY * 0.00135);
+      const rawTarget = cameraRef.current.scale * zoomFactor;
+      const nextCamera = zoomCameraAtPoint(
+        cameraRef.current,
+        rawTarget,
+        stagePt.x,
+        stagePt.y,
+        size.width,
+        size.height,
+      );
+      applyCamera(nextCamera);
+    };
+
+    // Capture-phase on canvas: intercept 2-finger pinch & Space/middle-mouse pan before lab handlers
+    const handleCanvasPointerDownCapture = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        const pt = clientToStage(e.clientX, e.clientY);
+        activeTouchesRef.current.set(e.pointerId, pt);
+        if (activeTouchesRef.current.size >= 2) {
+          // 2-finger pinch/pan takes precedence over single-finger lab object drag
+          panStateRef.current = null;
+          e.stopPropagation();
+        }
+        return;
+      }
+
+      if (e.button === 1 || (e.button === 0 && spacePressedRef.current)) {
+        const pt = clientToStage(e.clientX, e.clientY);
+        panStateRef.current = {
+          pointerId: e.pointerId,
+          startStage: pt,
+          lastStage: pt,
+          moved: true,
+          capturedByPan: true,
+        };
+        try {
+          canvas.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore synthetic pointer capture failures
+        }
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    // Freeze lab single-finger pointermove while 2-finger pinch is active
+    const handleCanvasPointerMoveCapture = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' && activeTouchesRef.current.size >= 2) {
+        e.stopPropagation();
+      }
+    };
+
+    // Bubble-phase on window (runs AFTER React's onPointerDown on <canvas>):
+    // If zoomed in (> 1.02) and the lab did NOT claim the pointer (via setPointerCapture),
+    // allow smooth left-drag background panning.
+    const handleWindowPointerDownBubble = (e: PointerEvent) => {
+      if (e.target !== canvas) return;
+      if (e.pointerType === 'touch') return;
+      if (e.button !== 0) return;
+      if (panStateRef.current) return;
+      if (cameraRef.current.scale <= 1.02) return;
+
+      let claimedByLab = false;
+      try {
+        claimedByLab = canvas.hasPointerCapture(e.pointerId);
+      } catch {
+        claimedByLab = false;
+      }
+      if (claimedByLab) return;
+
+      const pt = clientToStage(e.clientX, e.clientY);
+      panStateRef.current = {
+        pointerId: e.pointerId,
+        startStage: pt,
+        lastStage: pt,
+        moved: false,
+        capturedByPan: false,
+      };
+    };
+
+    const handleWindowPointerMove = (e: PointerEvent) => {
+      const size = sizeRef.current;
+      if (size.width <= 0 || size.height <= 0) return;
+
+      if (e.pointerType === 'touch' && activeTouchesRef.current.has(e.pointerId)) {
+        const nextPt = clientToStage(e.clientX, e.clientY);
+        if (activeTouchesRef.current.size >= 2) {
+          const entries = Array.from(activeTouchesRef.current.entries());
+          const [id1, prev1] = entries[0];
+          const [id2, prev2] = entries[1];
+          const next1 = id1 === e.pointerId ? nextPt : prev1;
+          const next2 = id2 === e.pointerId ? nextPt : prev2;
+
+          const nextCamera = pinchCamera(
+            cameraRef.current,
+            prev1,
+            prev2,
+            next1,
+            next2,
+            size.width,
+            size.height,
+          );
+          activeTouchesRef.current.set(e.pointerId, nextPt);
+          applyCamera(nextCamera);
+        } else {
+          activeTouchesRef.current.set(e.pointerId, nextPt);
+        }
+        return;
+      }
+
+      const pan = panStateRef.current;
+      if (!pan || pan.pointerId !== e.pointerId) return;
+
+      // Safety check: if a lab claimed the pointer before threshold, cancel background pan
+      if (!pan.capturedByPan) {
+        let claimedByLab = false;
+        try {
+          claimedByLab = canvas.hasPointerCapture(e.pointerId);
+        } catch {
+          claimedByLab = false;
+        }
+        if (claimedByLab) {
+          panStateRef.current = null;
+          return;
+        }
+      }
+
+      const nextPt = clientToStage(e.clientX, e.clientY);
+      if (!pan.moved) {
+        if (
+          Math.hypot(nextPt.x - pan.startStage.x, nextPt.y - pan.startStage.y) <
+          PAN_THRESHOLD_PX
+        ) {
+          return;
+        }
+        pan.moved = true;
+      }
+
+      const dx = nextPt.x - pan.lastStage.x;
+      const dy = nextPt.y - pan.lastStage.y;
+      pan.lastStage = nextPt;
+
+      const nextCamera = panCamera(
+        cameraRef.current,
+        dx,
+        dy,
+        size.width,
+        size.height,
+      );
+      applyCamera(nextCamera);
+    };
+
+    const handleWindowPointerEnd = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        activeTouchesRef.current.delete(e.pointerId);
+      }
+      const pan = panStateRef.current;
+      if (pan && pan.pointerId === e.pointerId) {
+        if (pan.capturedByPan) {
+          try {
+            if (canvas.hasPointerCapture(e.pointerId)) {
+              canvas.releasePointerCapture(e.pointerId);
+            }
+          } catch {
+            // Ignore
+          }
+        }
+        panStateRef.current = null;
+      }
+    };
+
+    canvas.addEventListener('wheel', handleWheel, { passive: false });
+    canvas.addEventListener('pointerdown', handleCanvasPointerDownCapture, {
+      capture: true,
+    });
+    canvas.addEventListener('pointermove', handleCanvasPointerMoveCapture, {
+      capture: true,
+    });
+    window.addEventListener('pointerdown', handleWindowPointerDownBubble);
+    window.addEventListener('pointermove', handleWindowPointerMove);
+    window.addEventListener('pointerup', handleWindowPointerEnd);
+    window.addEventListener('pointercancel', handleWindowPointerEnd);
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleWindowBlur);
+
+    return () => {
+      canvas.removeEventListener('wheel', handleWheel);
+      canvas.removeEventListener('pointerdown', handleCanvasPointerDownCapture, {
+        capture: true,
+      });
+      canvas.removeEventListener('pointermove', handleCanvasPointerMoveCapture, {
+        capture: true,
+      });
+      window.removeEventListener('pointerdown', handleWindowPointerDownBubble);
+      window.removeEventListener('pointermove', handleWindowPointerMove);
+      window.removeEventListener('pointerup', handleWindowPointerEnd);
+      window.removeEventListener('pointercancel', handleWindowPointerEnd);
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleWindowBlur);
+    };
+  }, [applyCamera, clientToStage]);
 
   // Decoupled 60fps requestAnimationFrame loop with fixed 120Hz physics accumulator
   useEffect(() => {
@@ -108,11 +466,11 @@ export function usePhysicsCanvas({
       const frameDt = Math.min(Math.max(rawDt, 0), MAX_FRAME_DT);
 
       if (isPlayingRef.current) {
-        const timeScale = isSlowMoRef.current ? 0.2 : 1.0;
+        const timeScale = speedMultiplierRef.current;
         accumulatorRef.current += frameDt * timeScale;
 
         let safetySteps = 0;
-        while (accumulatorRef.current >= FIXED_DT && safetySteps < 12) {
+        while (accumulatorRef.current >= FIXED_DT && safetySteps < 16) {
           callbacksRef.current.step(FIXED_DT);
           accumulatorRef.current -= FIXED_DT;
           safetySteps++;
@@ -145,12 +503,10 @@ export function usePhysicsCanvas({
     });
   }, []);
 
-  const toggleSlowMo = useCallback(() => {
-    setIsSlowMo((prev) => {
-      const next = !prev;
-      isSlowMoRef.current = next;
-      return next;
-    });
+  const setSpeedMultiplier = useCallback((speed: number) => {
+    if (!Number.isFinite(speed) || speed <= 0) return;
+    speedMultiplierRef.current = speed;
+    setSpeedMultiplierState(speed);
   }, []);
 
   const stepOnce = useCallback(() => {
@@ -173,19 +529,70 @@ export function usePhysicsCanvas({
     callbacksRef.current.onReadoutTick?.();
   }, [drawNow]);
 
+  const setScale = useCallback(
+    (targetScale: number) => {
+      const size = sizeRef.current;
+      if (size.width <= 0 || size.height <= 0) return;
+      if (Math.abs(targetScale - 1) < 0.01) {
+        applyCamera(DEFAULT_CAMERA);
+        return;
+      }
+      const next = zoomCameraAtPoint(
+        cameraRef.current,
+        targetScale,
+        size.width * 0.5,
+        size.height * 0.5,
+        size.width,
+        size.height,
+      );
+      applyCamera(next);
+    },
+    [applyCamera],
+  );
+
+  const zoomIn = useCallback(() => {
+    const current = cameraRef.current.scale;
+    const stepped = Math.round((current + 0.25) * 4) / 4;
+    setScale(stepped <= current + 0.05 ? current + 0.25 : stepped);
+  }, [setScale]);
+
+  const zoomOut = useCallback(() => {
+    const current = cameraRef.current.scale;
+    const stepped = Math.round((current - 0.25) * 4) / 4;
+    setScale(stepped >= current - 0.05 ? current - 0.25 : stepped);
+  }, [setScale]);
+
+  const resetZoom = useCallback(() => {
+    applyCamera(DEFAULT_CAMERA);
+  }, [applyCamera]);
+
   const playback: PlaybackControls = {
     isPlaying,
-    isSlowMo,
+    speedMultiplier,
+    speedPresets: normalizedPresets,
     togglePlay,
-    toggleSlowMo,
+    setSpeedMultiplier,
     stepOnce,
     reset,
+  };
+
+  const camera: CameraControls = {
+    scale: cameraState.scale,
+    offsetX: cameraState.offsetX,
+    offsetY: cameraState.offsetY,
+    zoomIn,
+    zoomOut,
+    resetZoom,
+    setScale,
   };
 
   return {
     containerRef,
     canvasRef,
     playback,
+    camera,
+    clientToWorld,
+    clientToStage,
     drawNow,
     requestRender,
   };

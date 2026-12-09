@@ -13,8 +13,11 @@ import {
   drawGrabAffordance,
   drawHaloLabel,
   drawSphere,
+  getCanvasTheme,
+  isCanvasDarkMode,
   PALETTE,
   strokeShadedTube,
+  type CanvasTheme,
 } from '../../render/materials';
 import { drawArrow, drawElectricGrid } from './charges.renderer';
 
@@ -38,6 +41,7 @@ export interface UniformFieldRenderState {
   isDrawingPath: boolean;
   isNearNSnap: boolean;
   showEquipotentials: boolean;
+  isDark?: boolean;
 }
 
 export interface ChamberRect {
@@ -122,6 +126,7 @@ function drawParallelPlates(
   voltageV: number,
   spacingCm: number,
   hasEmitterGun: boolean,
+  theme: CanvasTheme,
   title?: string
 ): void {
   const plateThick = 15;
@@ -131,12 +136,18 @@ function drawParallelPlates(
     topSign === '+' ? PALETTE.red : topSign === '−' ? PALETTE.blue : '#64748b';
   const botAccent =
     botSign === '+' ? PALETTE.red : botSign === '−' ? PALETTE.blue : '#64748b';
+  const topLabelColor =
+    topSign === '+' ? theme.red : topSign === '−' ? theme.blue : theme.muted;
+  const botLabelColor =
+    botSign === '+' ? theme.red : botSign === '−' ? theme.blue : theme.muted;
 
   ctx.save();
   // Subtle clean chamber glass backdrop
-  ctx.fillStyle = 'rgba(252, 253, 255, 0.9)';
+  ctx.fillStyle = theme.isDark
+    ? 'rgba(25, 30, 41, 0.92)'
+    : 'rgba(252, 253, 255, 0.92)';
   ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
+  ctx.strokeStyle = theme.border;
   ctx.lineWidth = 1;
   ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1);
 
@@ -144,12 +155,12 @@ function drawParallelPlates(
   if (Math.abs(voltageV) >= 1) {
     const down = voltageV > 0;
     const cols = Math.max(5, Math.floor(rect.w / 68));
-    ctx.globalAlpha = 0.26 + Math.min(0.42, (Math.abs(voltageV) / 100) * 0.42);
+    ctx.globalAlpha = 0.28 + Math.min(0.45, (Math.abs(voltageV) / 100) * 0.45);
     for (let i = 1; i <= cols; i++) {
       const fx = rect.x + (i / (cols + 1)) * rect.w;
       const yStart = down ? rect.y + 10 : rect.y + rect.h - 10;
       const yEnd = down ? rect.y + rect.h - 10 : rect.y + 10;
-      drawArrow(ctx, fx, yStart, fx, yEnd, PALETTE.blue, 1.3, 7);
+      drawArrow(ctx, fx, yStart, fx, yEnd, theme.blue, 1.3, 7);
     }
     ctx.globalAlpha = 1;
   }
@@ -159,6 +170,7 @@ function drawParallelPlates(
     yTop: number,
     sign: '+' | '−' | '0',
     accent: string,
+    labelColor: string,
     isTop: boolean
   ) => {
     // Soft slab shadow
@@ -249,19 +261,20 @@ function drawParallelPlates(
         studY + leadDir * 2,
         {
           size: 13,
-          color: accent,
+          color: labelColor,
+          halo: theme.halo,
           mono: true,
         }
       );
     }
   };
 
-  drawMetalSlab(rect.y - plateThick, topSign, topAccent, true);
-  drawMetalSlab(rect.y + rect.h, botSign, botAccent, false);
+  drawMetalSlab(rect.y - plateThick, topSign, topAccent, topLabelColor, true);
+  drawMetalSlab(rect.y + rect.h, botSign, botAccent, botLabelColor, false);
 
   // Left vertical dimension bracket for spacing d (shifted left of emitter gun in beam mode)
   const dimX = hasEmitterGun ? rect.x - 62 : rect.x - 16;
-  ctx.strokeStyle = PALETTE.muted;
+  ctx.strokeStyle = theme.muted;
   ctx.lineWidth = 1.1;
   ctx.beginPath();
   ctx.moveTo(dimX - 4, rect.y);
@@ -277,7 +290,8 @@ function drawParallelPlates(
   ctx.rotate(-Math.PI / 2);
   drawHaloLabel(ctx, `d = ${spacingCm.toFixed(0)} cm`, 0, 0, {
     size: 10.5,
-    color: PALETTE.muted,
+    color: theme.muted,
+    halo: theme.halo,
     mono: true,
   });
   ctx.restore();
@@ -286,7 +300,8 @@ function drawParallelPlates(
   const uLabel = `U = ${voltageV > 0 ? '+' : ''}${voltageV.toFixed(0)} V`;
   drawHaloLabel(ctx, uLabel, rect.x + rect.w - 44, rect.y - plateThick - 12, {
     size: 11.5,
-    color: PALETTE.ink,
+    color: theme.ink,
+    halo: theme.halo,
     mono: true,
     align: 'right',
   });
@@ -294,7 +309,8 @@ function drawParallelPlates(
   if (title) {
     drawHaloLabel(ctx, title, rect.x, rect.y - plateThick - 12, {
       size: 12,
-      color: PALETTE.ink,
+      color: theme.ink,
+      halo: theme.halo,
       align: 'left',
     });
   }
@@ -437,15 +453,23 @@ function drawImpactSpark(
 function renderBeamPanel(
   ctx: CanvasRenderingContext2D,
   rect: ChamberRect,
-  state: UniformFieldRenderState
+  state: UniformFieldRenderState,
+  theme: CanvasTheme
 ): void {
   const { beamParams, beamProgress } = state;
   const info = computeBeamTrajectory(beamParams);
   const tNow = beamProgress * info.tEnd;
   const cur = sampleBeamAtTime(beamParams, info, tNow);
   const isElectron = beamParams.particle === 'electron';
-  const particleColor = isElectron ? PALETTE.blue : PALETTE.red;
-  const trailRgb = isElectron ? '28, 126, 214' : '217, 45, 32';
+  const particleColor = isElectron ? theme.blue : theme.red;
+  const sphereColor = isElectron ? PALETTE.blue : PALETTE.red;
+  const trailRgb = isElectron
+    ? theme.isDark
+      ? '96, 165, 250'
+      : '28, 126, 214'
+    : theme.isDark
+      ? '248, 113, 113'
+      : '217, 45, 32';
 
   ctx.save();
   // Midline reference axis y = 0
@@ -523,7 +547,7 @@ function renderBeamPanel(
       curPx.y,
       curPx.x + vxPx * clampedScale,
       curPx.y + vyPx * clampedScale,
-      PALETTE.green,
+      theme.green,
       2.0,
       7.5
     );
@@ -540,7 +564,7 @@ function renderBeamPanel(
   ctx.beginPath();
   ctx.arc(curPx.x, curPx.y, 12.5, 0, Math.PI * 2);
   ctx.fill();
-  drawSphere(ctx, particleColor, 8.2, curPx.x, curPx.y);
+  drawSphere(ctx, sphereColor, 8.2, curPx.x, curPx.y);
 
   ctx.fillStyle = '#ffffff';
   ctx.font = `700 8.5px ${FONT_MONO}`;
@@ -557,7 +581,8 @@ function renderBeamPanel(
         : `Độ lệch Δy = ${(info.yEndM * 100).toFixed(2)} cm`;
   drawHaloLabel(ctx, statusStr, rect.x, rect.y + rect.h + 28, {
     size: 11,
-    color: info.hitPlate ? PALETTE.amber : PALETTE.inkSoft,
+    color: info.hitPlate ? theme.amber : theme.inkSoft,
+    halo: theme.halo,
     align: 'left',
   });
   ctx.restore();
@@ -567,7 +592,8 @@ function renderGravityComparisonPanel(
   ctx: CanvasRenderingContext2D,
   rect: ChamberRect,
   spacingCm: number,
-  progress: number
+  progress: number,
+  theme: CanvasTheme
 ): void {
   const grav = computeGravityComparisonTrajectory(spacingCm);
   const tNow = progress * grav.tEnd;
@@ -578,9 +604,11 @@ function renderGravityComparisonPanel(
 
   ctx.save();
   // Clean chamber frame
-  ctx.fillStyle = 'rgba(252, 253, 255, 0.9)';
+  ctx.fillStyle = theme.isDark
+    ? 'rgba(25, 30, 41, 0.92)'
+    : 'rgba(252, 253, 255, 0.92)';
   ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+  ctx.strokeStyle = theme.border;
   ctx.lineWidth = 1;
   ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, rect.w - 1, rect.h - 1);
 
@@ -598,7 +626,7 @@ function renderGravityComparisonPanel(
 
   // Downward uniform gravity vectors g
   const cols = 4;
-  ctx.globalAlpha = 0.28;
+  ctx.globalAlpha = 0.3;
   for (let i = 1; i <= cols; i++) {
     const gx = rect.x + (i / (cols + 1)) * rect.w;
     drawArrow(
@@ -607,7 +635,7 @@ function renderGravityComparisonPanel(
       rect.y + 12,
       gx,
       rect.y + rect.h - 12,
-      PALETTE.muted,
+      theme.muted,
       1.2,
       6.5
     );
@@ -616,12 +644,14 @@ function renderGravityComparisonPanel(
 
   drawHaloLabel(ctx, 'Ném ngang (Trọng trường)', rect.x, rect.y - 26, {
     size: 12,
-    color: PALETTE.ink,
+    color: theme.ink,
+    halo: theme.halo,
     align: 'left',
   });
   drawHaloLabel(ctx, 'g = 9.81 m/s²', rect.x + rect.w, rect.y - 26, {
     size: 11,
-    color: PALETTE.muted,
+    color: theme.muted,
+    halo: theme.halo,
     mono: true,
     align: 'right',
   });
@@ -639,8 +669,8 @@ function renderGravityComparisonPanel(
   drawEmitterGun(ctx, rect.x, midY, '#64748b', 'm');
 
   // Faint dashed analytical parabola
-  ctx.strokeStyle = '#475569';
-  ctx.globalAlpha = 0.25;
+  ctx.strokeStyle = theme.isDark ? '#cbd5e1' : '#475569';
+  ctx.globalAlpha = 0.28;
   ctx.lineWidth = 1.3;
   ctx.setLineDash([4, 4]);
   ctx.beginPath();
@@ -661,7 +691,12 @@ function renderGravityComparisonPanel(
     const ti = (i / steps) * tNow;
     trailPts.push(rect.toPx(grav.v0Ms * ti, -0.5 * GRAVITY_MS2 * ti * ti));
   }
-  drawFadingTrail(ctx, trailPts, '71, 85, 105', 3.0);
+  drawFadingTrail(
+    ctx,
+    trailPts,
+    theme.isDark ? '148, 163, 184' : '71, 85, 105',
+    3.0
+  );
 
   // 3D metallic neutral steel sphere falling alongside
   drawSphere(ctx, '#64748b', 8.5, curPx.x, curPx.y);
@@ -673,7 +708,8 @@ function renderGravityComparisonPanel(
 
   drawHaloLabel(ctx, 'Quỹ đạo parabol đều', rect.x, rect.y + rect.h + 28, {
     size: 11,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
+    halo: theme.halo,
     align: 'left',
   });
   ctx.restore();
@@ -682,9 +718,13 @@ function renderGravityComparisonPanel(
 function renderWorkPanel(
   ctx: CanvasRenderingContext2D,
   rect: ChamberRect,
-  state: UniformFieldRenderState
+  state: UniformFieldRenderState,
+  theme: CanvasTheme
 ): void {
   const { voltageV, spacingCm, testChargeMicroC, pointM, pointN, drawnPath } = state;
+  const chamberHalo = theme.isDark
+    ? 'rgba(25, 30, 41, 0.94)'
+    : 'rgba(252, 253, 255, 0.94)';
 
   ctx.save();
   // 1. Horizontal Equipotential Lines ("Đường đẳng thế") with clean halo voltage labels
@@ -695,8 +735,8 @@ function renderWorkPanel(
       const py = Math.round(rect.y + frac * rect.h) + 0.5;
       const vVal = voltageV * (0.5 - frac);
 
-      ctx.strokeStyle = PALETTE.green;
-      ctx.globalAlpha = 0.5;
+      ctx.strokeStyle = theme.green;
+      ctx.globalAlpha = 0.52;
       ctx.lineWidth = 1.2;
       ctx.setLineDash([6, 4]);
       ctx.beginPath();
@@ -709,7 +749,8 @@ function renderWorkPanel(
       const sign = vVal > 0.1 ? '+' : '';
       drawHaloLabel(ctx, `${sign}${vVal.toFixed(0)} V`, rect.x + rect.w - 10, py - 8, {
         size: 10.5,
-        color: PALETTE.green,
+        color: theme.green,
+        halo: chamberHalo,
         mono: true,
         align: 'right',
       });
@@ -720,7 +761,7 @@ function renderWorkPanel(
   const nPx = rect.toPx(pointN.xM, pointN.yM);
 
   // 2. Vertical projection guide d_MN between M and N
-  ctx.strokeStyle = PALETTE.muted;
+  ctx.strokeStyle = theme.muted;
   ctx.lineWidth = 1.15;
   ctx.setLineDash([3, 3]);
   ctx.beginPath();
@@ -732,7 +773,7 @@ function renderWorkPanel(
   ctx.setLineDash([]);
 
   // Bracket ticks for vertical projection d
-  ctx.strokeStyle = PALETTE.green;
+  ctx.strokeStyle = theme.green;
   ctx.lineWidth = 1.8;
   ctx.beginPath();
   ctx.moveTo(nPx.x + 14, mPx.y);
@@ -758,14 +799,15 @@ function renderWorkPanel(
   const dMidY = (mPx.y + nPx.y) * 0.5;
   drawHaloLabel(ctx, dProjText, nPx.x + 24, dMidY, {
     size: 11,
-    color: PALETTE.green,
+    color: theme.green,
+    halo: chamberHalo,
     mono: true,
     align: 'left',
   });
 
   // 3. Clean dotted freehand trace from M -> current / N
   if (drawnPath.length >= 2) {
-    ctx.strokeStyle = state.reachedN ? PALETTE.green : PALETTE.amber;
+    ctx.strokeStyle = state.reachedN ? theme.green : theme.amber;
     ctx.lineWidth = 3.0;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -781,12 +823,13 @@ function renderWorkPanel(
   }
 
   // 4. Target pins M and N (with 16px magnetic capture ring around N)
-  // Magnetic snap zone around N
   ctx.strokeStyle = state.reachedN
-    ? PALETTE.green
+    ? theme.green
     : state.isNearNSnap
-      ? PALETTE.green
-      : 'rgba(28, 126, 214, 0.35)';
+      ? theme.green
+      : theme.isDark
+        ? 'rgba(96, 165, 250, 0.45)'
+        : 'rgba(28, 126, 214, 0.35)';
   ctx.lineWidth = state.reachedN || state.isNearNSnap ? 2.0 : 1.2;
   ctx.setLineDash(state.reachedN ? [] : [4, 3]);
   ctx.beginPath();
@@ -795,17 +838,19 @@ function renderWorkPanel(
   ctx.setLineDash([]);
 
   if (state.reachedN || state.isNearNSnap) {
-    ctx.fillStyle = 'rgba(22, 121, 75, 0.14)';
+    ctx.fillStyle = theme.isDark
+      ? 'rgba(74, 222, 128, 0.16)'
+      : 'rgba(22, 121, 75, 0.14)';
     ctx.beginPath();
     ctx.arc(nPx.x, nPx.y, 16, 0, Math.PI * 2);
     ctx.fill();
   }
 
   for (const [pt, label, col, labelX, labelY] of [
-    [mPx, 'M', PALETTE.ink, mPx.x - 16, mPx.y - 16],
-    [nPx, 'N', state.reachedN ? PALETTE.green : PALETTE.blue, nPx.x, nPx.y - 16],
+    [mPx, 'M', theme.ink, mPx.x - 16, mPx.y - 16],
+    [nPx, 'N', state.reachedN ? theme.green : theme.blue, nPx.x, nPx.y - 16],
   ] as const) {
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = theme.surface;
     ctx.strokeStyle = col;
     ctx.lineWidth = 2.2;
     ctx.beginPath();
@@ -816,6 +861,7 @@ function renderWorkPanel(
     drawHaloLabel(ctx, label, labelX, labelY, {
       size: 12,
       color: col,
+      halo: chamberHalo,
       mono: true,
     });
   }
@@ -841,7 +887,8 @@ function renderWorkPanel(
         curPx.y + 27,
         {
           size: 11,
-          color: PALETTE.blueDeep,
+          color: theme.blue,
+          halo: chamberHalo,
         }
       );
     }
@@ -896,14 +943,16 @@ function renderWorkPanel(
       : 'Kéo điện tích q từ M đến N';
   drawHaloLabel(ctx, promptText, rect.x, barY, {
     size: 11,
-    color: state.reachedN ? PALETTE.green : PALETTE.muted,
+    color: state.reachedN ? theme.green : theme.muted,
+    halo: theme.halo,
     align: 'left',
   });
 
   const summary = `s = ${pathStats.pathLengthCm.toFixed(1)} cm   |   A đường đi = ${pathStats.workPathMicroJ.toFixed(1)} μJ   |   A_MN = ${refStats.workAnalyticalMicroJ.toFixed(1)} μJ`;
   drawHaloLabel(ctx, summary, rect.x + rect.w - 24, barY, {
     size: 11.5,
-    color: state.reachedN ? PALETTE.green : PALETTE.ink,
+    color: state.reachedN ? theme.green : theme.ink,
+    halo: theme.halo,
     mono: true,
     align: 'right',
   });
@@ -915,7 +964,9 @@ export function renderUniformFieldScene(
   size: CanvasSize,
   state: UniformFieldRenderState
 ): void {
-  drawElectricGrid(ctx, size.width, size.height);
+  const isDark = state.isDark ?? isCanvasDarkMode();
+  const theme = getCanvasTheme(isDark);
+  drawElectricGrid(ctx, size.width, size.height, isDark);
 
   const split = state.innerMode === 'beam' && state.compareGravity;
   const { electric, gravity } = getUniformChamberRects(
@@ -930,20 +981,22 @@ export function renderUniformFieldScene(
     state.voltageV,
     state.spacingCm,
     state.innerMode === 'beam',
+    theme,
     split ? 'Điện trường đều' : undefined
   );
 
   if (state.innerMode === 'beam') {
-    renderBeamPanel(ctx, electric, state);
+    renderBeamPanel(ctx, electric, state, theme);
     if (gravity) {
       renderGravityComparisonPanel(
         ctx,
         gravity,
         state.spacingCm,
-        state.beamProgress
+        state.beamProgress,
+        theme
       );
     }
   } else {
-    renderWorkPanel(ctx, electric, state);
+    renderWorkPanel(ctx, electric, state, theme);
   }
 }

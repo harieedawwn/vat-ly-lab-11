@@ -10,6 +10,8 @@ import {
   drawMetalCasing,
   drawMetallicSpring,
   drawSphere,
+  getCanvasTheme,
+  isCanvasDarkMode,
   PALETTE,
   strokeShadedTube,
 } from '../../render/materials';
@@ -199,7 +201,9 @@ export function renderDampedScene(
   options: DampedRenderOptions
 ): void {
   const { width: w, height: h } = size;
-  drawEngineeringGrid(ctx, w, h);
+  const isDark = options.isDark ?? isCanvasDarkMode();
+  const theme = getCanvasTheme(isDark);
+  drawEngineeringGrid(ctx, w, h, isDark);
 
   const topMargin = 54;
   const bottomMargin = 68;
@@ -341,7 +345,7 @@ export function renderDampedScene(
   const arrowY = paperTop - 16;
   const arrowX1 = paperLeft + paperW * 0.42;
   const arrowX2 = arrowX1 + 44;
-  ctx.strokeStyle = PALETTE.muted;
+  ctx.strokeStyle = theme.muted;
   ctx.lineWidth = 1.4;
   ctx.beginPath();
   ctx.moveTo(arrowX1, arrowY);
@@ -352,7 +356,8 @@ export function renderDampedScene(
   ctx.stroke();
   drawHaloLabel(ctx, 'Băng giấy chuyển động', arrowX1 - 8, arrowY, {
     size: 11,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
+    halo: theme.halo,
     align: 'right',
   });
   ctx.restore();
@@ -393,14 +398,15 @@ export function renderDampedScene(
     const vLen = Math.max(-72, Math.min(72, (state.v / vRef) * 68));
     const aLen = Math.max(-68, Math.min(68, (state.a / aRef) * 62));
 
-    drawVectorArrow(ctx, springX - 18, massY, springX - 18, massY - vLen, PALETTE.red, 'v', -10);
-    drawVectorArrow(ctx, springX + 24, massY, springX + 24, massY - aLen, PALETTE.green, 'a', 10);
+    drawVectorArrow(ctx, springX - 18, massY, springX - 18, massY - vLen, theme.red, 'v', -10);
+    drawVectorArrow(ctx, springX + 24, massY, springX + 24, massY - aLen, theme.green, 'a', 10);
   }
 
   // Clean equilibrium label
   drawHaloLabel(ctx, 'O', springX - 58, centerY, {
     size: 11,
-    color: PALETTE.muted,
+    color: theme.muted,
+    halo: theme.halo,
     mono: true,
     align: 'right',
   });
@@ -419,7 +425,9 @@ export function renderResonanceScene(
   options: DampedRenderOptions
 ): void {
   const { width: w, height: h } = size;
-  drawEngineeringGrid(ctx, w, h);
+  const isDark = options.isDark ?? isCanvasDarkMode();
+  const theme = getCanvasTheme(isDark);
+  drawEngineeringGrid(ctx, w, h, isDark);
 
   const topMargin = 54;
   const bottomMargin = 68;
@@ -583,13 +591,15 @@ export function renderResonanceScene(
     ctx.restore();
     drawHaloLabel(ctx, 'Cộng hưởng!', oscX, genY - 12, {
       size: 12.5,
-      color: PALETTE.red,
+      color: theme.red,
+      halo: theme.halo,
     });
   }
 
   drawHaloLabel(ctx, 'O', oscX - 66, centerY, {
     size: 11,
-    color: PALETTE.muted,
+    color: theme.muted,
+    halo: theme.halo,
     mono: true,
     align: 'right',
   });
@@ -626,16 +636,16 @@ export function renderResonanceScene(
 
   ctx.save();
   // Clean drafting frame
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-  ctx.strokeStyle = '#cbd6e2';
+  ctx.fillStyle = theme.surface;
+  ctx.strokeStyle = theme.border;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.roundRect(plotX, plotTop, plotW, plotH, 4);
+  ctx.roundRect(plotX, plotTop, plotW, plotH, 8);
   ctx.fill();
   ctx.stroke();
 
   // Light inner gridlines
-  ctx.strokeStyle = '#e7eff6';
+  ctx.strokeStyle = theme.gridSubtle;
   ctx.lineWidth = 1;
   for (let i = 1; i <= 4; i++) {
     const gy = innerY + (innerH * i) / 5;
@@ -661,13 +671,17 @@ export function renderResonanceScene(
   ctx.lineTo(mapF(curvePts[curvePts.length - 1].f), innerY + innerH);
   ctx.closePath();
   ctx.fillStyle = isAtResonance
-    ? 'rgba(217, 45, 32, 0.09)'
-    : 'rgba(28, 126, 214, 0.08)';
+    ? isDark
+      ? 'rgba(248, 113, 113, 0.14)'
+      : 'rgba(217, 45, 32, 0.09)'
+    : isDark
+      ? 'rgba(96, 165, 250, 0.12)'
+      : 'rgba(28, 126, 214, 0.08)';
   ctx.fill();
 
   // Natural frequency f0 vertical dashed line
   const f0X = mapF(params.f0);
-  ctx.strokeStyle = PALETTE.red;
+  ctx.strokeStyle = theme.red;
   ctx.lineWidth = 1.4;
   ctx.setLineDash([5, 4]);
   ctx.beginPath();
@@ -684,12 +698,12 @@ export function renderResonanceScene(
     if (idx === 0) ctx.moveTo(px, py);
     else ctx.lineTo(px, py);
   });
-  ctx.strokeStyle = PALETTE.blue;
+  ctx.strokeStyle = theme.blue;
   ctx.lineWidth = 2.4;
   ctx.stroke();
 
   // Axes
-  ctx.strokeStyle = '#475569';
+  ctx.strokeStyle = theme.axis;
   ctx.lineWidth = 1.3;
   ctx.beginPath();
   ctx.moveTo(innerX, innerY);
@@ -699,7 +713,7 @@ export function renderResonanceScene(
 
   // X-axis tick labels
   ctx.font = `500 10.5px ${FONT_MONO}`;
-  ctx.fillStyle = PALETTE.muted;
+  ctx.fillStyle = theme.muted;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   for (let fTick = 0.4; fTick <= 2.01; fTick += 0.4) {
@@ -720,8 +734,8 @@ export function renderResonanceScene(
   const curAy = mapA(steadyA);
 
   ctx.strokeStyle = isAtResonance
-    ? 'rgba(217, 45, 32, 0.5)'
-    : 'rgba(217, 119, 6, 0.48)';
+    ? 'rgba(248, 113, 113, 0.55)'
+    : 'rgba(217, 119, 6, 0.5)';
   ctx.lineWidth = 1.2;
   ctx.setLineDash([3, 3]);
   ctx.beginPath();
@@ -743,7 +757,7 @@ export function renderResonanceScene(
 
   // Live measured amplitude hollow ring at fDrive
   const measY = mapA(measuredAmpCm);
-  ctx.strokeStyle = PALETTE.blueDeep;
+  ctx.strokeStyle = theme.blue;
   ctx.lineWidth = 1.8;
   ctx.beginPath();
   ctx.arc(curFx, measY, 4.5, 0, Math.PI * 2);
@@ -752,24 +766,28 @@ export function renderResonanceScene(
   // Clean halo labels
   drawHaloLabel(ctx, 'A (cm)', innerX + 6, innerY - 11, {
     size: 11,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
+    halo: theme.surface,
     align: 'left',
   });
   drawHaloLabel(ctx, 'f (Hz)', innerX + innerW, plotBottom - 10, {
     size: 11,
-    color: PALETTE.inkSoft,
+    color: theme.inkSoft,
+    halo: theme.surface,
     align: 'right',
   });
   drawHaloLabel(ctx, `f₀ = ${params.f0.toFixed(2)}`, f0X, innerY + 12, {
     size: 11,
-    color: PALETTE.red,
+    color: theme.red,
+    halo: theme.surface,
     mono: true,
   });
 
   if (isAtResonance) {
     drawHaloLabel(ctx, 'Cộng hưởng!', curFx, Math.max(innerY + 26, curAy - 20), {
       size: 12.5,
-      color: PALETTE.red,
+      color: theme.red,
+      halo: theme.surface,
     });
   }
   ctx.restore();

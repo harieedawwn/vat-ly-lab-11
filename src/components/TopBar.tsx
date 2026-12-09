@@ -1,82 +1,89 @@
 import {
   LayoutGrid,
-  Maximize2,
+  Moon,
   PanelRightClose,
   PanelRightOpen,
+  Sun,
 } from 'lucide-react';
-import { CHAPTERS, LABS } from '../constants/labs.constants';
-import type { AppView, ChapterId, LabId } from '../types/lab.types';
+import { LABS } from '../constants/labs.constants';
+import { useTheme } from '../contexts/ThemeContext';
+import type { LabId } from '../types/lab.types';
 
 interface TopBarProps {
-  activeView: AppView;
-  selectedChapter: ChapterId;
   activeLabId: LabId;
   isPanelOpen: boolean;
-  onSelectChapter: (chapter: ChapterId) => void;
+  compact?: boolean;
   onGoHome: () => void;
   onSelectLab: (labId: LabId) => void;
   onTogglePanel: () => void;
-  onEnterFullscreen: () => void;
 }
 
 export function TopBar({
-  activeView,
-  selectedChapter,
   activeLabId,
   isPanelOpen,
-  onSelectChapter,
+  compact = false,
   onGoHome,
   onSelectLab,
   onTogglePanel,
-  onEnterFullscreen,
 }: TopBarProps) {
-  if (activeView === 'home') {
-    return (
-      <header className="h-11 shrink-0 flex items-center justify-between px-4 border-b border-[var(--hairline)] bg-[var(--bg-panel)]">
-        <h1 className="text-[15px] font-semibold tracking-tight text-[var(--ink-primary)] whitespace-nowrap shrink-0">
-          Vật lí 11
-        </h1>
-
-        <nav aria-label="Lọc theo chương" className="flex items-center gap-1 overflow-x-auto">
-          {CHAPTERS.map((chapter) => {
-            const active = selectedChapter === chapter.id;
-            return (
-              <button
-                key={chapter.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => onSelectChapter(chapter.id)}
-                className={`h-7 px-2.5 text-[13px] font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer rounded-[3px] ${
-                  active
-                    ? 'bg-[var(--ink-primary)] text-[var(--bg-panel)]'
-                    : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
-                }`}
-              >
-                {chapter.label}
-              </button>
-            );
-          })}
-        </nav>
-      </header>
-    );
-  }
+  const { isDark, toggleTheme } = useTheme();
 
   return (
-    <header className="h-11 shrink-0 flex items-center justify-between gap-2 px-3 border-b border-[var(--hairline)] bg-[var(--bg-panel)]">
+    <header
+      className={`${
+        compact ? 'h-10 px-2.5 gap-2' : 'h-12 px-3.5 gap-3'
+      } shrink-0 flex items-center justify-between border-b border-[var(--hairline)] bg-[var(--bg-panel)] transition-colors duration-200`}
+    >
+      {/* Left: Brand lockup & return to Home */}
       <div className="flex items-center gap-2 min-w-0">
         <button
           type="button"
           onClick={onGoHome}
-          aria-label="Trang chủ"
-          className="h-8 px-2.5 flex items-center gap-1.5 text-[13px] font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] rounded-[3px] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+          aria-label="Về trang chủ Vật Lý Lab 11"
+          className={`${
+            compact ? 'h-8 pl-1.5 pr-2 gap-1.5' : 'h-9 pl-2 pr-2.5 gap-2'
+          } flex items-center rounded-xl text-left hover:bg-[var(--bg-subtle)] transition-all duration-150 active:scale-[0.97] whitespace-nowrap shrink-0 cursor-pointer`}
         >
-          <LayoutGrid className="w-4 h-4 text-[var(--ink-muted)]" strokeWidth={1.75} />
-          <span>Vật lí 11</span>
+          <span
+            className={`${
+              compact ? 'w-6 h-6' : 'w-7 h-7'
+            } rounded-lg bg-[var(--bg-subtle)] border border-[var(--hairline)] flex items-center justify-center shrink-0`}
+          >
+            <LayoutGrid
+              className={compact ? 'w-3 h-3 text-[var(--ink-primary)]' : 'w-3.5 h-3.5 text-[var(--ink-primary)]'}
+              strokeWidth={1.85}
+            />
+          </span>
+          <span className="flex flex-col leading-none">
+            <span
+              className={`${
+                compact ? 'text-[12px]' : 'text-[13.5px]'
+              } font-semibold tracking-tight text-[var(--ink-primary)]`}
+            >
+              Vật Lý Lab 11
+            </span>
+            <span
+              className={`${
+                compact ? 'text-[9px] mt-[2px]' : 'text-[10px] mt-[3px]'
+              } font-semibold tracking-wider text-[var(--brand-school)]`}
+            >
+              THPT TRẦN QUỐC TOẢN
+            </span>
+          </span>
         </button>
 
-        <div className="h-4 w-px bg-[var(--hairline)] shrink-0" aria-hidden="true" />
+        <div
+          className={`${compact ? 'h-4' : 'h-5'} w-px bg-[var(--hairline)] shrink-0 hidden sm:block`}
+          aria-hidden="true"
+        />
 
-        <nav aria-label="Danh sách thí nghiệm" className="flex items-center h-11 overflow-x-auto">
+        {/* Middle: Smooth pill switcher for 6 labs */}
+        <nav
+          aria-label="Danh sách thí nghiệm"
+          className={`flex items-center gap-0.5 ${
+            compact ? 'p-0.5' : 'p-1'
+          } rounded-full bg-[var(--bg-subtle)] border border-[var(--hairline)] overflow-x-auto`}
+        >
           {LABS.map((lab) => {
             const active = activeLabId === lab.id;
             return (
@@ -85,51 +92,64 @@ export function TopBar({
                 type="button"
                 aria-current={active ? 'page' : undefined}
                 onClick={() => onSelectLab(lab.id)}
-                className={`relative h-11 px-2.5 text-[13px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`${
+                  compact ? 'h-6 px-2.5 text-[11.5px]' : 'h-7 px-3 text-[12.5px]'
+                } rounded-full whitespace-nowrap shrink-0 transition-all duration-150 ease-[var(--ease-out-expo)] active:scale-[0.97] cursor-pointer ${
                   active
-                    ? 'text-[var(--ink-primary)] font-semibold'
-                    : 'text-[var(--ink-muted)] font-medium hover:text-[var(--ink-primary)]'
+                    ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] font-semibold shadow-xs border border-[var(--hairline)]'
+                    : 'text-[var(--ink-muted)] font-medium hover:text-[var(--ink-primary)] border border-transparent'
                 }`}
               >
-                <span>{lab.tabLabel}</span>
-                {active && (
-                  <span
-                    className="absolute left-2 right-2 bottom-0 h-[2px] bg-[var(--phys-blue)]"
-                    aria-hidden="true"
-                  />
-                )}
+                {lab.tabLabel}
               </button>
             );
           })}
         </nav>
       </div>
 
-      <div className="flex items-center gap-1 shrink-0">
+      {/* Right: Theme switch + Panel collapse toggle */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label={isDark ? 'Chuyển sang chế độ sáng' : 'Chuyển sang chế độ tối'}
+          title={isDark ? 'Chế độ sáng' : 'Chế độ tối'}
+          className={`${
+            compact ? 'w-7 h-7 rounded-lg' : 'w-8 h-8 rounded-xl'
+          } flex items-center justify-center border border-[var(--hairline)] bg-[var(--bg-panel)] text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] hover:border-[var(--hairline-strong)] transition-all duration-150 active:scale-[0.97] cursor-pointer shrink-0`}
+        >
+          {isDark ? (
+            <Sun className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} strokeWidth={1.85} />
+          ) : (
+            <Moon className={compact ? 'w-3.5 h-3.5' : 'w-4 h-4'} strokeWidth={1.85} />
+          )}
+        </button>
+
         <button
           type="button"
           onClick={onTogglePanel}
           aria-expanded={isPanelOpen}
           aria-label={isPanelOpen ? 'Thu gọn bảng' : 'Mở bảng điều khiển'}
-          className="h-8 px-2.5 flex items-center gap-1.5 text-[12px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] border border-transparent hover:border-[var(--hairline)] rounded-[3px] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+          className={`${
+            compact ? 'h-7 px-2 text-[11.5px] rounded-lg' : 'h-8 px-2.5 text-[12.5px] rounded-xl'
+          } flex items-center gap-1.5 font-medium border border-[var(--hairline)] bg-[var(--bg-panel)] text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] hover:border-[var(--hairline-strong)] whitespace-nowrap shrink-0 transition-all duration-150 active:scale-[0.97] cursor-pointer`}
         >
           {isPanelOpen ? (
-            <PanelRightClose className="w-4 h-4" strokeWidth={1.75} />
+            <PanelRightClose
+              className={compact ? 'w-3.5 h-3.5 text-[var(--ink-muted)]' : 'w-4 h-4 text-[var(--ink-muted)]'}
+              strokeWidth={1.8}
+            />
           ) : (
-            <PanelRightOpen className="w-4 h-4" strokeWidth={1.75} />
+            <PanelRightOpen
+              className={compact ? 'w-3.5 h-3.5 text-[var(--ink-muted)]' : 'w-4 h-4 text-[var(--ink-muted)]'}
+              strokeWidth={1.8}
+            />
           )}
-          <span className="hidden lg:inline">
-            {isPanelOpen ? 'Thu gọn bảng' : 'Mở bảng'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onEnterFullscreen}
-          aria-label="Toàn màn hình"
-          className="h-8 px-2.5 flex items-center gap-1.5 text-[12px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)] border border-transparent hover:border-[var(--hairline)] rounded-[3px] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
-        >
-          <Maximize2 className="w-4 h-4" strokeWidth={1.75} />
-          <span className="hidden xl:inline">Toàn màn hình</span>
+          {!compact && (
+            <span className="hidden lg:inline">
+              {isPanelOpen ? 'Thu gọn bảng' : 'Mở bảng'}
+            </span>
+          )}
         </button>
       </div>
     </header>
