@@ -900,11 +900,17 @@ function renderWorkPanel(
   ctx.textBaseline = 'middle';
   ctx.fillText(testChargeMicroC >= 0 ? '+q' : '−q', curPx.x, curPx.y + 0.5);
 
-  // 6. Crisp Green Confirmation Badge "A đường đi = A_MN" when snapped onto N!
+  // 6. Crisp Green Confirmation Badge "A đường đi = Aₘₙ" when snapped onto N!
   if (state.reachedN) {
-    const badgeText = 'A đường đi = A_MN';
+    const prefixText = 'A đường đi = A';
+    const subText = 'MN';
+    ctx.save();
     ctx.font = `600 11.5px ${FONT_UI}`;
-    const bw = ctx.measureText(badgeText).width + 22;
+    const prefixW = ctx.measureText(prefixText).width;
+    ctx.font = `600 8.5px ${FONT_UI}`;
+    const subW = ctx.measureText(subText).width;
+    const contentW = prefixW + subW + 1;
+    const bw = contentW + 22;
     const bh = 25;
     const bx = Math.max(
       rect.x + 8,
@@ -917,10 +923,16 @@ function renderWorkPanel(
     ctx.roundRect(bx, by, bw, bh, 12.5);
     ctx.fill();
 
+    const startX = bx + (bw - contentW) * 0.5;
+    const midY = by + bh * 0.5 + 0.5;
     ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(badgeText, bx + bw * 0.5, by + bh * 0.5 + 0.5);
+    ctx.font = `600 11.5px ${FONT_UI}`;
+    ctx.fillText(prefixText, startX, midY);
+    ctx.font = `600 8.5px ${FONT_UI}`;
+    ctx.fillText(subText, startX + prefixW + 0.5, midY + 3.5);
+    ctx.restore();
   }
 
   // 7. Clean inline live measurement strip beneath bottom capacitor slab (well clear of terminal stud)
@@ -948,14 +960,45 @@ function renderWorkPanel(
     align: 'left',
   });
 
-  const summary = `s = ${pathStats.pathLengthCm.toFixed(1)} cm   |   A đường đi = ${pathStats.workPathMicroJ.toFixed(1)} μJ   |   A_MN = ${refStats.workAnalyticalMicroJ.toFixed(1)} μJ`;
-  drawHaloLabel(ctx, summary, rect.x + rect.w - 24, barY, {
-    size: 11.5,
-    color: state.reachedN ? theme.green : theme.ink,
-    halo: theme.halo,
-    mono: true,
-    align: 'right',
-  });
+  // Render right-aligned summary with proper lowered subscript MN (no raw underscore)
+  const leftSeg = `s = ${pathStats.pathLengthCm.toFixed(1)} cm   |   A đường đi = ${pathStats.workPathMicroJ.toFixed(1)} μJ   |   A`;
+  const subSeg = 'MN';
+  const rightSeg = ` = ${refStats.workAnalyticalMicroJ.toFixed(1)} μJ`;
+  const summaryColor = state.reachedN ? theme.green : theme.ink;
+  ctx.save();
+  const mainFont = `600 11.5px ${FONT_MONO}`;
+  const subFont = `600 8.5px ${FONT_MONO}`;
+  ctx.font = mainFont;
+  const wLeft = ctx.measureText(leftSeg).width;
+  const wRight = ctx.measureText(rightSeg).width;
+  ctx.font = subFont;
+  const wSub = ctx.measureText(subSeg).width;
+  const rightAnchor = rect.x + rect.w - 24;
+  const xLeft = rightAnchor - (wLeft + wSub + wRight);
+  const xSub = xLeft + wLeft;
+  const xRight = xSub + wSub;
+
+  const drawSegmentWithHalo = (
+    text: string,
+    font: string,
+    tx: number,
+    ty: number
+  ) => {
+    ctx.font = font;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = theme.halo;
+    ctx.strokeText(text, tx, ty);
+    ctx.fillStyle = summaryColor;
+    ctx.fillText(text, tx, ty);
+  };
+
+  drawSegmentWithHalo(leftSeg, mainFont, xLeft, barY);
+  drawSegmentWithHalo(subSeg, subFont, xSub, barY + 3.5);
+  drawSegmentWithHalo(rightSeg, mainFont, xRight, barY);
+  ctx.restore();
   ctx.restore();
 }
 

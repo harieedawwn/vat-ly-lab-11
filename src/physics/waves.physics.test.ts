@@ -148,20 +148,37 @@ test('high-frequency standing wave harmonics up to n=8 fall within 0.5-30 Hz and
   }
 });
 
-test('computeStandingBlurFactor transitions smoothly from 0 at <=3.5 Hz to 1 at >=12 Hz', () => {
-  assert.equal(computeStandingBlurFactor(0), 0);
-  assert.equal(computeStandingBlurFactor(2.0), 0);
-  assert.equal(computeStandingBlurFactor(3.5), 0);
+test('fixed-free standing wave keeps left end x=0 pinned to driver even off-resonance (e.g. 4.75 Hz)', () => {
+  const params = {
+    amplitudeCm: 6,
+    frequencyHz: 4.75,
+    speedCmS: STANDING_WAVE_SPEED_CMS,
+    lengthCm: STANDING_STRING_LENGTH_CM,
+    boundary: 'fixed-free' as const,
+  };
+  for (const t of [0, 0.05, 0.17, 0.33, 0.61]) {
+    const left = evaluateStandingWave(0, t, params);
+    assert.ok(Math.abs(left.yTotal) < 1e-11, `Expected yTotal(0, ${t}) === 0, got ${left.yTotal}`);
+  }
+  const info = analyzeStandingWave(params);
+  assert.equal(info.isResonant, false);
+  assert.ok(info.nodePositionsCm.length >= 1 && Math.abs(info.nodePositionsCm[0]) < 1e-9);
+});
 
-  const midLow = computeStandingBlurFactor(5.5);
-  const mid = computeStandingBlurFactor(7.75);
-  const midHigh = computeStandingBlurFactor(10.0);
+test('computeStandingBlurFactor transitions smoothly from 0 at <=6.5 Hz to 1 at >=18 Hz', () => {
+  assert.equal(computeStandingBlurFactor(0), 0);
+  assert.equal(computeStandingBlurFactor(4.5), 0);
+  assert.equal(computeStandingBlurFactor(6.5), 0);
+
+  const midLow = computeStandingBlurFactor(9.0);
+  const mid = computeStandingBlurFactor(12.25);
+  const midHigh = computeStandingBlurFactor(15.5);
   assert.ok(midLow > 0 && midLow < mid && mid < midHigh && midHigh < 1);
   assert.ok(Math.abs(mid - 0.5) < 1e-6);
 
-  assert.equal(computeStandingBlurFactor(12.0), 1);
-  assert.equal(computeStandingBlurFactor(24.0), 1);
+  assert.equal(computeStandingBlurFactor(18.0), 1);
+  assert.equal(computeStandingBlurFactor(28.0), 1);
 
-  // Slow-mo 0.1x at 18 Hz drops visual frequency to 1.8 Hz -> zero blur
-  assert.equal(computeStandingBlurFactor(18.0 * 0.1), 0);
+  // Slow-mo 0.25x at 18 Hz drops visual frequency to 4.5 Hz <= 6.5 Hz -> zero blur
+  assert.equal(computeStandingBlurFactor(18.0 * 0.25), 0);
 });

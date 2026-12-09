@@ -43,7 +43,7 @@ test('closed-open resonance tube computes exact l1 and l2 at 500 Hz (v = 340 m/s
   const lambda = soundWavelengthMm(500, TRUE_SOUND_SPEED_MS);
   assert.equal(lambda, 680);
 
-  const res = computeTubeResonancesMm(500, 340, 660);
+  const res = computeTubeResonancesMm(500, 340, 650);
   assert.deepEqual(res, [170, 510]);
 
   const atL1 = evaluateTubeAcoustics(170, 500);

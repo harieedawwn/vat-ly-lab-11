@@ -1025,6 +1025,10 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
                   <>
                     U<sub className="text-[9px]">C</sub>
                   </>
+                ) : item.key === 'A_MN' ? (
+                  <>
+                    A<sub className="text-[9px]">MN</sub>
+                  </>
                 ) : (
                   item.key
                 )}
@@ -1058,7 +1062,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
         <div
           role="tablist"
           aria-label="Chế độ điện trường"
-          className="flex items-center gap-0.5 p-0.5 bg-[var(--bg-subtle)] border border-[var(--hairline)] rounded-[3px] shrink-0"
+          className="flex items-center gap-0.5 p-0.5 bg-[var(--tab-rail)] border border-[var(--hairline)] rounded-[3px] shrink-0"
         >
           <button
             type="button"
@@ -1067,7 +1071,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
             onClick={() => setSubMode('charges')}
             className={`h-7 px-1.5 shrink-0 text-[11px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
               subMode === 'charges'
-                ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
             }`}
           >
@@ -1084,7 +1088,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
             }}
             className={`h-7 flex-1 min-w-0 px-1 text-[11px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
               subMode === 'uniform'
-                ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
             }`}
           >
@@ -1097,7 +1101,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
             onClick={() => setSubMode('capacitor')}
             className={`h-7 px-1.5 shrink-0 text-[11px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
               subMode === 'capacitor'
-                ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
             }`}
           >
@@ -1192,7 +1196,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
               <div
                 role="radiogroup"
                 aria-label="Biểu diễn điện trường"
-                className="grid grid-cols-3 gap-0.5 p-0.5 bg-[var(--bg-subtle)] border border-[var(--hairline)] rounded-[3px]"
+                className="grid grid-cols-3 gap-0.5 p-0.5 bg-[var(--tab-rail)] border border-[var(--hairline)] rounded-[3px]"
               >
                 {FIELD_VIZ_OPTIONS.map((opt) => {
                   const active = fieldVizMode === opt.id;
@@ -1207,7 +1211,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
                       onClick={() => setFieldVizMode(opt.id)}
                       className={`h-7 px-1 text-[11px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                          ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                           : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
                       }`}
                     >
@@ -1245,7 +1249,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
             <div
               role="tablist"
               aria-label="Chế độ tụ điện"
-              className="flex items-center gap-0.5 p-0.5 bg-[var(--bg-subtle)] border border-[var(--hairline)] rounded-[3px] shrink-0"
+              className="flex items-center gap-0.5 p-0.5 bg-[var(--tab-rail)] border border-[var(--hairline)] rounded-[3px] shrink-0"
             >
               <button
                 type="button"
@@ -1254,7 +1258,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
                 onClick={() => setCapInnerMode('single')}
                 className={`h-7 flex-1 px-1.5 text-[11.5px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
                   capInnerMode === 'single'
-                    ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                    ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                     : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
                 }`}
               >
@@ -1267,7 +1271,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
                 onClick={() => setCapInnerMode('combo')}
                 className={`h-7 flex-1 px-1.5 text-[11.5px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
                   capInnerMode === 'combo'
-                    ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                    ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                     : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
                 }`}
               >
@@ -1285,7 +1289,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
                   <div
                     role="radiogroup"
                     aria-label="Khóa chuyển mạch K"
-                    className="grid grid-cols-3 gap-0.5 p-0.5 bg-[var(--bg-subtle)] border border-[var(--hairline)] rounded-[3px]"
+                    className="grid grid-cols-3 gap-0.5 p-0.5 bg-[var(--tab-rail)] border border-[var(--hairline)] rounded-[3px]"
                   >
                     {(
                       [
@@ -1517,7 +1521,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
             <div
               role="tablist"
               aria-label="Chế độ điện trường đều"
-              className="flex items-center gap-0.5 p-0.5 bg-[var(--bg-subtle)] border border-[var(--hairline)] rounded-[3px] shrink-0"
+              className="flex items-center gap-0.5 p-0.5 bg-[var(--tab-rail)] border border-[var(--hairline)] rounded-[3px] shrink-0"
             >
               <button
                 type="button"
@@ -1530,7 +1534,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
                 }}
                 className={`h-7 flex-1 px-1.5 text-[11.5px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
                   innerMode === 'beam'
-                    ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                    ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                     : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
                 }`}
               >
@@ -1543,7 +1547,7 @@ export function ElectricFieldLab({ isPanelOpen }: ElectricFieldLabProps) {
                 onClick={() => setInnerMode('work')}
                 className={`h-7 flex-1 px-1.5 text-[11.5px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
                   innerMode === 'work'
-                    ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                    ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                     : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
                 }`}
               >

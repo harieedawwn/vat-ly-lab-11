@@ -2,6 +2,8 @@ import type { CanvasSize } from '../../types/lab.types';
 import {
   computeBatteryOls,
   evaluateBatteryCircuit,
+  getCurrentSpreadA,
+  MIN_OLS_CURRENT_SPREAD_A,
   PROTECTION_R0_OHM,
   type BatteryCircuitParams,
   type BatteryPresetId,
@@ -1088,7 +1090,13 @@ export function renderBatteryLabScene(
   const plotW = Math.max(200, plotRight - plotLeft);
   const plotH = Math.max(200, plotBottom - plotTop);
 
-  const ols = state.showOlsFit ? computeBatteryOls(state.recordedPoints) : null;
+  const hasInsufficientSpread =
+    state.recordedPoints.length >= 2 &&
+    getCurrentSpreadA(state.recordedPoints) < MIN_OLS_CURRENT_SPREAD_A;
+  const ols =
+    state.showOlsFit && !hasInsufficientSpread
+      ? computeBatteryOls(state.recordedPoints)
+      : null;
 
   const maxRecordedI = state.recordedPoints.reduce((m, p) => Math.max(m, p.iA), 0);
   const rawMaxI = Math.max(
@@ -1248,6 +1256,31 @@ export function renderBatteryLabScene(
     ctx.fillText(`E đo = ${ols.emfHatV.toFixed(3)} V`, bx + 10, by + 16);
     ctx.fillStyle = theme.ink;
     ctx.fillText(`r đo = ${Math.max(0, ols.rHatOhm).toFixed(2)} Ω`, bx + 10, by + 33);
+  } else if (state.showOlsFit && hasInsufficientSpread) {
+    // Clean centered prompt when current spread < 0.02 A (switch K open or R unchanged)
+    const msgLine1 = 'Hãy đóng khóa K và thay đổi';
+    const msgLine2 = 'biến trở R giữa các lần ghi';
+    const msgW = Math.min(plotW - 24, 248);
+    const msgH = 48;
+    const mx = plotLeft + (plotW - msgW) * 0.5;
+    const my = plotTop + (plotH - msgH) * 0.5;
+
+    ctx.fillStyle = isDark
+      ? 'rgba(25, 30, 41, 0.95)'
+      : 'rgba(255, 251, 235, 0.96)';
+    ctx.strokeStyle = theme.amber;
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(mx, my, msgW, msgH, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = `600 11.5px ${FONT_UI}`;
+    ctx.fillStyle = theme.amber;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(msgLine1, mx + msgW * 0.5, my + 16);
+    ctx.fillText(msgLine2, mx + msgW * 0.5, my + 33);
   }
 
   // Recorded experimental Box-Muller scatter points (3D cobalt spheres)

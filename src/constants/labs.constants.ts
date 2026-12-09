@@ -54,7 +54,7 @@ export const LABS: LabMeta[] = [
     title: 'Mạch điện & Đo Pin',
     tabLabel: 'Mạch điện',
     chapter: 'circuits',
-    chapterLabel: 'Mạch điện',
+    chapterLabel: 'Dòng điện. Mạch điện',
     implemented: true,
   },
 ];

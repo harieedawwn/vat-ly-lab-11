@@ -90,8 +90,8 @@ export function getCapacitorGeometry(
 ): CapacitorGeometry {
   const { width: w, height: h } = size;
 
-  const topRailY = Math.round(Math.max(106, Math.min(126, h * 0.175)));
-  const botRailY = Math.round(Math.min(h - 208, Math.max(topRailY + 250, h * 0.675)));
+  const topRailY = Math.round(Math.max(102, Math.min(122, h * 0.165)));
+  const botRailY = Math.round(Math.min(h - 246, Math.max(topRailY + 232, h * 0.615)));
   const capMidY = Math.round((topRailY + botRailY) * 0.5);
 
   const sourceX = Math.round(Math.max(66, w * 0.082));
@@ -160,12 +160,13 @@ export function getCapacitorGeometry(
     h: Math.min(40, slabH * 0.84),
   };
 
-  // Bottom-right compact chart bay (clear of PlaybackBar, bottom rail, and bottom-right fullscreen button)
-  const chartW = Math.round(Math.min(312, Math.max(228, w * 0.295)));
-  const chartH = Math.round(Math.min(176, Math.max(134, h - botRailY - 40)));
+  // Bottom-right compact chart bay raised cleanly above PlaybackBar (>= 24px clearance) and Fullscreen button
+  const chartBottom = h - 88;
+  const chartW = Math.round(Math.min(316, Math.max(232, w * 0.3)));
+  const chartH = Math.round(Math.min(168, Math.max(118, chartBottom - botRailY - 18)));
   const chartRect: Rect = {
-    x: w - 68 - chartW,
-    y: h - 18 - chartH,
+    x: w - 24 - chartW,
+    y: chartBottom - chartH,
     w: chartW,
     h: chartH,
   };
@@ -1084,6 +1085,12 @@ function drawCapacitorChart(
     size: 10,
     color: theme.blue,
     mono: true,
+    align: 'right',
+    halo: theme.surface,
+  });
+  drawHaloLabel(ctx, 'Q(t) tỉ lệ chuẩn hóa', plotX + plotW - 2, plotY + 9, {
+    size: 8.5,
+    color: theme.muted,
     align: 'right',
     halo: theme.surface,
   });

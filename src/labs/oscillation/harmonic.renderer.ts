@@ -241,7 +241,7 @@ export function getHarmonicGeometry(
       circleCx + maxAmpPx + 82,
       usableW * (showCompare ? 0.355 : 0.40)
     );
-    graphX = springX + (showCompare ? 142 : 104);
+    graphX = springX + (showCompare ? 152 : 104);
     graphW = Math.max(180, usableW - graphX);
   } else {
     circleCx = usableW * 0.33;
@@ -522,9 +522,10 @@ function drawHarmonicGraph(
   ctx.fill();
   ctx.stroke();
 
-  // Horizontal amplitude gridlines & crisp Y-axis ticks (+A, +A/2, 0, -A/2, -A)
+  // Horizontal amplitude gridlines & crisp Y-axis ticks (+A..−A in cm, or +1..−1 when only v,a is shown)
+  const isNormalizedVAOnly = !options.showGraphX && options.showGraphVA;
   const ampCm = params.amplitudeCm;
-  const ampPx = ampCm * pxPerCm;
+  const ampPx = isNormalizedVAOnly ? maxAmpPx * 0.88 : ampCm * pxPerCm;
   const yTicks = [1, 0.5, 0, -0.5, -1];
 
   for (const frac of yTicks) {
@@ -553,7 +554,15 @@ function drawHarmonicGraph(
     ctx.lineTo(graphX, yRef);
     ctx.stroke();
 
-    drawHaloLabel(ctx, formatCmTick(frac * ampCm), graphX - 7, yRef, {
+    const tickLabel = isNormalizedVAOnly
+      ? frac === 0
+        ? '0'
+        : frac > 0
+          ? `+${frac === 1 ? '1' : frac.toFixed(1)}`
+          : `−${Math.abs(frac) === 1 ? '1' : Math.abs(frac).toFixed(1)}`
+      : formatCmTick(frac * ampCm);
+
+    drawHaloLabel(ctx, tickLabel, graphX - 7, yRef, {
       size: 10,
       color: frac === 0 ? theme.inkSoft : theme.muted,
       halo: theme.halo,
@@ -610,13 +619,22 @@ function drawHarmonicGraph(
   ctx.lineTo(graphX, graphTop + graphH - 4);
   ctx.stroke();
 
-  drawHaloLabel(ctx, 'cm', graphX - 4, graphTop - 9, {
-    size: 10,
-    color: theme.inkSoft,
-    halo: theme.halo,
-    mono: true,
-    align: 'right',
-  });
+  if (isNormalizedVAOnly) {
+    drawHaloLabel(ctx, 'Tỉ lệ chuẩn hóa', graphX + 2, graphTop - 9, {
+      size: 10,
+      color: theme.inkSoft,
+      halo: theme.halo,
+      align: 'left',
+    });
+  } else {
+    drawHaloLabel(ctx, 'cm', graphX - 4, graphTop - 9, {
+      size: 10,
+      color: theme.inkSoft,
+      halo: theme.halo,
+      mono: true,
+      align: 'right',
+    });
+  }
 
   // Clip plot region for waveform traces
   ctx.save();
@@ -627,7 +645,7 @@ function drawHarmonicGraph(
   const vMax = Math.max(1, params.amplitudeCm * params.omega);
   const aMax = Math.max(1, params.amplitudeCm * params.omega * params.omega);
   const vScale = (maxAmpPx * 0.88) / vMax;
-  const aScale = (maxAmpPx * 0.82) / aMax;
+  const aScale = (maxAmpPx * (isNormalizedVAOnly ? 0.88 : 0.82)) / aMax;
 
   const traceCurve = (
     getY: (pt: HistoryPoint) => number | undefined,
@@ -1031,7 +1049,7 @@ export function renderHarmonicScene(
 
   // 4. Secondary comparison oscillator (shifted cleanly right so v, a vectors never overlap)
   if (secondary) {
-    const compX = springX + 82;
+    const compX = springX + 92;
     const massY2 = centerY - secondary.x * pxPerCm;
     drawBrushedCeilingBracket(ctx, compX, anchorY, 44);
     drawMetallicSpring(ctx, compX, anchorY + 22, compX, massY2 - 12, 11, 9);
@@ -1076,8 +1094,10 @@ export function renderHarmonicScene(
     interaction.isHovered || interaction.isDragging
   );
   if (interaction.showGhostHint) {
-    drawHaloLabel(ctx, 'Kéo thả vật', springX, massY + bobRadius + 18, {
-      size: 11,
+    const hintText = options.showVectors ? 'Kéo vật' : 'Kéo thả vật';
+    const hintY = massY + bobRadius + (options.showVectors ? 16 : 18);
+    drawHaloLabel(ctx, hintText, springX, hintY, {
+      size: options.showVectors ? 10 : 11,
       color: theme.blue,
       halo: theme.halo,
     });

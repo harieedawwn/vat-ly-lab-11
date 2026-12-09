@@ -541,7 +541,7 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
         <div
           role="tablist"
           aria-label="Chế độ giao thoa"
-          className="flex items-center gap-0.5 p-0.5 bg-[var(--bg-subtle)] border border-[var(--hairline)] rounded-[3px] shrink-0"
+          className="flex items-center gap-0.5 p-0.5 bg-[var(--tab-rail)] border border-[var(--hairline)] rounded-[3px] shrink-0"
         >
           <button
             type="button"
@@ -550,7 +550,7 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
             onClick={() => setSubMode('ripple')}
             className={`h-7 flex-[1.2] px-1.5 text-[11.5px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
               subMode === 'ripple'
-                ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
             }`}
           >
@@ -563,7 +563,7 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
             onClick={() => setSubMode('young')}
             className={`h-7 flex-[0.8] px-1.5 text-[11.5px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
               subMode === 'young'
-                ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
             }`}
           >
@@ -684,7 +684,7 @@ export function InterferenceLab({ isPanelOpen }: InterferenceLabProps) {
                       }}
                       className={`h-7 px-2 flex items-center justify-center gap-1.5 text-[11px] font-medium rounded-[3px] border whitespace-nowrap transition-colors cursor-pointer ${
                         active
-                          ? 'bg-[var(--ink-primary)] text-[var(--bg-panel)] border-[var(--ink-primary)]'
+                          ? 'bg-[var(--btn-dark-bg)] text-[var(--btn-dark-text)] border-[var(--btn-dark-bg)] font-semibold'
                           : 'bg-[var(--bg-subtle)] text-[var(--ink-primary)] border-[var(--hairline)] hover:border-[var(--hairline-strong)]'
                       }`}
                     >

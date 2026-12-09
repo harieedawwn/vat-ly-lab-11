@@ -120,7 +120,6 @@ export default function App() {
 
   const enterFullscreen = useCallback(async () => {
     dismissFsPrompt();
-    setIsFullscreen(true);
     try {
       const el = document.documentElement as HTMLElement & {
         webkitRequestFullscreen?: () => Promise<void> | void;
@@ -129,18 +128,21 @@ export default function App() {
         await el.requestFullscreen();
       } else if (el.webkitRequestFullscreen) {
         await el.webkitRequestFullscreen();
+      } else {
+        // Fallback for iOS Safari / Zalo WebView: nudge address bar without hiding TopBar or ControlPanel
+        window.scrollTo(0, 1);
       }
       const orientation = screen.orientation as ScreenOrientation & {
         lock?: (mode: string) => Promise<void>;
       };
       orientation?.lock?.('landscape')?.catch(() => {});
     } catch {
-      // Fallback gracefully when Fullscreen API is blocked (iOS Safari / Zalo WebView)
+      window.scrollTo(0, 1);
     }
+    setIsFullscreen(Boolean(getNativeFullscreenElement()));
   }, [dismissFsPrompt]);
 
   const exitFullscreen = useCallback(async () => {
-    setIsFullscreen(false);
     try {
       const doc = document as Document & {
         webkitFullscreenElement?: Element | null;
@@ -154,17 +156,18 @@ export default function App() {
     } catch {
       // Ignore exit errors
     }
+    setIsFullscreen(Boolean(getNativeFullscreenElement()));
   }, []);
 
   const toggleFullscreen = useCallback(() => {
-    if (isFullscreen) {
+    if (getNativeFullscreenElement()) {
       void exitFullscreen();
     } else {
       void enterFullscreen();
     }
-  }, [isFullscreen, enterFullscreen, exitFullscreen]);
+  }, [enterFullscreen, exitFullscreen]);
 
-  // Sync with browser fullscreenchange & Escape key fallback
+  // Sync Fullscreen button icon strictly with browser fullscreenchange events
   useEffect(() => {
     const handleFsChange = () => {
       const nativeFs = Boolean(getNativeFullscreenElement());
@@ -174,21 +177,13 @@ export default function App() {
       }
     };
 
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isFullscreen && !getNativeFullscreenElement()) {
-        setIsFullscreen(false);
-      }
-    };
-
     document.addEventListener('fullscreenchange', handleFsChange);
     document.addEventListener('webkitfullscreenchange', handleFsChange);
-    window.addEventListener('keydown', handleKeyDown);
     return () => {
       document.removeEventListener('fullscreenchange', handleFsChange);
       document.removeEventListener('webkitfullscreenchange', handleFsChange);
-      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isFullscreen, dismissFsPrompt]);
+  }, [dismissFsPrompt]);
 
   const handleOpenLab = (labId: LabId) => {
     setActiveLabId(labId);
@@ -223,7 +218,7 @@ export default function App() {
           isRotatedLandscape ? 'forced-landscape' : 'h-dvh w-screen'
         } overflow-hidden flex flex-col select-none bg-[var(--bg-app)] text-[var(--ink-primary)] transition-colors duration-200 relative`}
       >
-        {/* First-visit polite fullscreen prompt (once per session) */}
+        {/* First-visit polite fullscreen prompt (compact top-right toast, never covers cards or controls) */}
         {showFsPrompt && !isFullscreen && (
           <div
             role="dialog"
@@ -231,32 +226,34 @@ export default function App() {
             className={`absolute ${
               activeView === 'lab'
                 ? isCompactHeight
-                  ? 'top-12'
-                  : 'top-14'
+                  ? 'top-11 right-3'
+                  : shiftFsButtonLeft
+                    ? 'top-14 right-[296px]'
+                    : 'top-14 right-4'
                 : isCompactHeight
-                  ? 'bottom-3'
-                  : 'bottom-5'
-            } left-1/2 -translate-x-1/2 z-50 max-w-[calc(100%-24px)] flex items-center gap-2.5 pl-3.5 pr-2 py-2 rounded-2xl bg-[var(--bg-panel)] border border-[var(--hairline-strong)] shadow-[var(--shadow-float)] animate-fade-slide-in`}
+                  ? 'top-12 right-3'
+                  : 'top-[68px] right-5 lg:right-9'
+            } z-50 max-w-[calc(100%-24px)] flex items-center gap-2 pl-3 pr-1.5 py-1.5 rounded-xl bg-[var(--bg-panel)] border border-[var(--hairline-strong)] shadow-[var(--shadow-float)] animate-fade-slide-in`}
           >
             <Maximize2
-              className="w-4 h-4 text-[var(--phys-blue)] shrink-0"
+              className="w-3.5 h-3.5 text-[var(--phys-blue)] shrink-0"
               strokeWidth={2}
             />
-            <span className="text-[12.5px] font-medium text-[var(--ink-primary)] whitespace-nowrap truncate">
+            <span className="text-[12px] font-medium text-[var(--ink-primary)] whitespace-nowrap truncate">
               Mở Toàn màn hình để quan sát thí nghiệm rõ nhất?
             </span>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => void enterFullscreen()}
-                className="h-8 px-3 rounded-xl bg-[var(--phys-blue)] text-white text-[12px] font-semibold whitespace-nowrap transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                className="h-7 px-2.5 rounded-lg bg-[var(--btn-accent-bg)] text-white text-[11.5px] font-semibold whitespace-nowrap transition-all duration-150 active:scale-[0.97] cursor-pointer"
               >
                 Toàn màn hình
               </button>
               <button
                 type="button"
                 onClick={dismissFsPrompt}
-                className="h-8 px-2.5 rounded-xl bg-[var(--bg-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink-primary)] text-[12px] font-medium whitespace-nowrap transition-all duration-150 active:scale-[0.97] cursor-pointer"
+                className="h-7 px-2 rounded-lg bg-[var(--bg-subtle)] text-[var(--ink-muted)] hover:text-[var(--ink-primary)] text-[11.5px] font-medium whitespace-nowrap transition-all duration-150 active:scale-[0.97] cursor-pointer"
               >
                 Để sau
               </button>
@@ -272,16 +269,14 @@ export default function App() {
           />
         ) : (
           <>
-            {!isFullscreen && (
-              <TopBar
-                activeLabId={activeLabId}
-                isPanelOpen={isPanelOpen}
-                compact={isCompactHeight}
-                onGoHome={handleGoHome}
-                onSelectLab={handleOpenLab}
-                onTogglePanel={() => setIsPanelOpen((prev) => !prev)}
-              />
-            )}
+            <TopBar
+              activeLabId={activeLabId}
+              isPanelOpen={isPanelOpen}
+              compact={isCompactHeight}
+              onGoHome={handleGoHome}
+              onSelectLab={handleOpenLab}
+              onTogglePanel={() => setIsPanelOpen((prev) => !prev)}
+            />
             <main
               key={activeLabId}
               className="flex-1 min-h-0 min-w-0 relative flex overflow-hidden animate-fade-slide-in"

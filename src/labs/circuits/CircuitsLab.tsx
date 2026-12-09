@@ -498,7 +498,7 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
         <div
           role="tablist"
           aria-label="Chế độ mạch điện"
-          className="flex items-center gap-0.5 p-0.5 bg-[var(--bg-subtle)] border border-[var(--hairline)] rounded-[3px] shrink-0"
+          className="flex items-center gap-0.5 p-0.5 bg-[var(--tab-rail)] border border-[var(--hairline)] rounded-[3px] shrink-0"
         >
           <button
             type="button"
@@ -507,7 +507,7 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
             onClick={() => setSubMode('battery')}
             className={`h-7 flex-[0.95] px-1 text-[11px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
               subMode === 'battery'
-                ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
             }`}
           >
@@ -520,7 +520,7 @@ export function CircuitsLab({ isPanelOpen }: CircuitsLabProps) {
             onClick={() => setSubMode('characteristic')}
             className={`h-7 flex-[1.05] px-1 text-[11px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
               subMode === 'characteristic'
-                ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
             }`}
           >

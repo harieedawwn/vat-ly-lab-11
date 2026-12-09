@@ -82,7 +82,7 @@ export function TopBar({
           aria-label="Danh sách thí nghiệm"
           className={`flex items-center gap-0.5 ${
             compact ? 'p-0.5' : 'p-1'
-          } rounded-full bg-[var(--bg-subtle)] border border-[var(--hairline)] overflow-x-auto`}
+          } rounded-full bg-[var(--tab-rail)] border border-[var(--hairline)] overflow-x-auto`}
         >
           {LABS.map((lab) => {
             const active = activeLabId === lab.id;
@@ -96,7 +96,7 @@ export function TopBar({
                   compact ? 'h-6 px-2.5 text-[11.5px]' : 'h-7 px-3 text-[12.5px]'
                 } rounded-full whitespace-nowrap shrink-0 transition-all duration-150 ease-[var(--ease-out-expo)] active:scale-[0.97] cursor-pointer ${
                   active
-                    ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] font-semibold shadow-xs border border-[var(--hairline)]'
+                    ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold shadow-xs border border-[var(--tab-active-border)]'
                     : 'text-[var(--ink-muted)] font-medium hover:text-[var(--ink-primary)] border border-transparent'
                 }`}
               >

@@ -291,7 +291,8 @@ function drawChargeSphere(
   showHint: boolean,
   haloColor: string,
   isNeedles: boolean,
-  theme: CanvasTheme
+  theme: CanvasTheme,
+  labelAbove = false
 ): void {
   const isPositive = qMicroC > 0.01;
   const isNegative = qMicroC < -0.01;
@@ -330,10 +331,10 @@ function drawChargeSphere(
   drawGlyph(0.8, 1.0, 'rgba(15, 23, 42, 0.45)', 2.8);
   drawGlyph(0, 0, '#ffffff', 2.4);
 
-  // Box-free halo label beneath sphere (extra-thick tray-matched halo in needles mode for crisp legibility)
+  // Box-free halo label beneath (or above when another charge is within 65px) sphere
   const signStr = qMicroC > 0 ? '+' : '';
   const tag = `q${SUBSCRIPTS[index] ?? index + 1} = ${signStr}${qMicroC.toFixed(1)} μC`;
-  const tagY = y + radius + 14;
+  const tagY = labelAbove ? y - radius - 14 : y + radius + 14;
   const needleHalo = theme.isDark
     ? 'rgba(26, 23, 18, 0.96)'
     : 'rgba(255, 251, 235, 0.98)';
@@ -359,7 +360,7 @@ function drawChargeSphere(
   });
 
   if (showHint) {
-    const hintY = y - radius - 16;
+    const hintY = labelAbove ? y - radius - 30 : y - radius - 16;
     if (isNeedles) {
       ctx.save();
       ctx.font = '600 11px "Be Vietnam Pro", system-ui, sans-serif';
@@ -717,8 +718,22 @@ export function renderChargesScene(
   }
 
   // 3. Glossy 3D Shaded Point Charges (+q ruby red, -q cobalt blue)
+  const chargePositions = state.charges.map((c) => worldToPx(c.xM, c.yM));
   state.charges.forEach((c, idx) => {
-    const p = worldToPx(c.xM, c.yM);
+    const p = chargePositions[idx];
+    // If another charge is within 65px, place the upper (or earlier-indexed) charge's label
+    // above its sphere and the other's below so q₁, q₂ labels never collide.
+    let labelAbove = false;
+    for (let j = 0; j < chargePositions.length; j++) {
+      if (j === idx) continue;
+      const other = chargePositions[j];
+      if (Math.hypot(p.x - other.x, p.y - other.y) < 65) {
+        if (p.y < other.y - 4 || (Math.abs(p.y - other.y) <= 4 && idx < j)) {
+          labelAbove = true;
+          break;
+        }
+      }
+    }
     drawChargeSphere(
       ctx,
       p.x,
@@ -730,7 +745,8 @@ export function renderChargesScene(
       state.showChargeHint && idx === 0,
       haloColor,
       isNeedles,
-      theme
+      theme,
+      labelAbove
     );
   });
 

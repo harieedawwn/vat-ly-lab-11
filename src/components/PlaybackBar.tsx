@@ -56,7 +56,7 @@ export function PlaybackBar({ playback }: PlaybackBarProps) {
     <div
       role="toolbar"
       aria-label="Điều khiển mô phỏng"
-      className="playback-bar h-12 inline-flex items-center gap-1 px-1.5 bg-[var(--bg-panel)] border border-[var(--hairline)] shadow-[var(--shadow-float)] rounded-2xl transition-colors duration-200"
+      className="playback-bar h-12 inline-flex items-center gap-1 px-1.5 bg-[var(--bg-panel)] border border-[var(--hairline-strong)] shadow-[var(--shadow-float)] rounded-2xl transition-colors duration-200"
     >
       <button
         type="button"
@@ -64,18 +64,18 @@ export function PlaybackBar({ playback }: PlaybackBarProps) {
         aria-label={isPlaying ? 'Tạm dừng' : 'Phát'}
         className={`playback-primary min-h-[38px] h-[38px] px-4 flex items-center gap-1.5 text-[13px] font-semibold rounded-full whitespace-nowrap transition-all duration-150 active:scale-[0.97] cursor-pointer ${
           isPlaying
-            ? 'bg-[var(--ink-primary)] text-[var(--bg-panel)]'
-            : 'bg-[var(--phys-blue)] text-white'
+            ? 'bg-[var(--btn-dark-bg)] text-[var(--btn-dark-text)]'
+            : 'bg-[var(--btn-accent-bg)] text-[var(--btn-accent-text)]'
         }`}
       >
         {isPlaying ? (
           <>
-            <Pause className="w-4 h-4 shrink-0" strokeWidth={2} />
+            <Pause className="w-4 h-4 shrink-0" strokeWidth={2.2} />
             <span>Tạm dừng</span>
           </>
         ) : (
           <>
-            <Play className="w-4 h-4 shrink-0" strokeWidth={2} />
+            <Play className="w-4 h-4 shrink-0" strokeWidth={2.2} />
             <span>Phát</span>
           </>
         )}
@@ -111,7 +111,7 @@ export function PlaybackBar({ playback }: PlaybackBarProps) {
           <div
             role="listbox"
             aria-label="Mức tốc độ"
-            className="absolute bottom-[calc(100%+8px)] left-1/2 -translate-x-1/2 p-1 flex items-center gap-0.5 rounded-xl bg-[var(--bg-panel)] border border-[var(--hairline)] shadow-[var(--shadow-float)] z-30 animate-fade-slide-in"
+            className="absolute bottom-[calc(100%+8px)] left-1/2 -translate-x-1/2 p-1 flex items-center gap-0.5 rounded-xl bg-[var(--bg-panel)] border border-[var(--hairline-strong)] shadow-[var(--shadow-float)] z-30 animate-fade-slide-in"
           >
             {speedPresets.map((preset) => {
               const active = Math.abs(speedMultiplier - preset) < 0.001;
@@ -127,7 +127,7 @@ export function PlaybackBar({ playback }: PlaybackBarProps) {
                   }}
                   className={`h-8 min-w-[44px] px-2 rounded-lg font-mono-tabular text-[12px] font-semibold whitespace-nowrap transition-all duration-150 active:scale-[0.96] cursor-pointer ${
                     active
-                      ? 'bg-[var(--phys-blue)] text-white'
+                      ? 'bg-[var(--btn-accent-bg)] text-[var(--btn-accent-text)]'
                       : 'text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
                   }`}
                 >

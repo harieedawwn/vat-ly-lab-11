@@ -161,15 +161,33 @@ export function sampleNoisyMeasurement(
   };
 }
 
+export const MIN_OLS_CURRENT_SPREAD_A = 0.02;
+
+/**
+ * Compute current spread max(I) - min(I) across recorded (I, U) points.
+ */
+export function getCurrentSpreadA(points: readonly RecordedPoint[]): number {
+  if (points.length < 2) return 0;
+  let minI = Infinity;
+  let maxI = -Infinity;
+  for (let k = 0; k < points.length; k++) {
+    const iVal = points[k].iA;
+    if (iVal < minI) minI = iVal;
+    if (iVal > maxI) maxI = iVal;
+  }
+  return maxI - minI;
+}
+
 /**
  * Ordinary Least Squares (OLS) linear regression for U(I) = Ê - r̂·I.
- * Returns null if fewer than 2 points or zero spread in I.
+ * Returns null if fewer than 2 points or current spread max(I) - min(I) < 0.02 A.
  */
 export function computeBatteryOls(
   points: readonly RecordedPoint[]
 ): OlsFitResult | null {
   const n = points.length;
   if (n < 2) return null;
+  if (getCurrentSpreadA(points) < MIN_OLS_CURRENT_SPREAD_A) return null;
 
   let sumI = 0;
   let sumU = 0;

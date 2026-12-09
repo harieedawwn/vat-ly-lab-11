@@ -83,7 +83,7 @@ export function HomeGrid({
                         : 'h-8 px-3.5 text-[12.5px]'
                     } rounded-full whitespace-nowrap shrink-0 transition-all duration-150 ease-[var(--ease-out-expo)] active:scale-[0.97] cursor-pointer ${
                       active
-                        ? 'bg-[var(--ink-primary)] text-[var(--bg-panel)] font-semibold'
+                        ? 'bg-[var(--btn-dark-bg)] text-[var(--btn-dark-text)] font-semibold'
                         : 'text-[var(--ink-muted)] font-medium hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
                     }`}
                   >

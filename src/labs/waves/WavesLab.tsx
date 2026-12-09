@@ -36,7 +36,23 @@ interface WavesLabProps {
   isPanelOpen: boolean;
 }
 
-const HARMONICS = [1, 2, 3, 4, 6, 8] as const;
+const FIXED_FIXED_PRESETS = [
+  { harmonic: 1, label: '1 bó' },
+  { harmonic: 2, label: '2 bó' },
+  { harmonic: 3, label: '3 bó' },
+  { harmonic: 4, label: '4 bó' },
+  { harmonic: 6, label: '6 bó' },
+  { harmonic: 8, label: '8 bó' },
+] as const;
+
+// SGK Vật lí 11 KNTT Bài 13: L = (2n + 1)λ/4 -> số nút = n + 1
+const FIXED_FREE_PRESETS = [
+  { harmonic: 1, sgkN: 0, label: '1 nút' },
+  { harmonic: 2, sgkN: 1, label: '2 nút' },
+  { harmonic: 3, sgkN: 2, label: '3 nút' },
+  { harmonic: 4, sgkN: 3, label: '4 nút' },
+  { harmonic: 6, sgkN: 5, label: '6 nút' },
+] as const;
 
 const TRANSVERSE_FREQ_PRESETS = [
   { label: '0,5 Hz', value: 0.5 },
@@ -238,9 +254,16 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
       if (readout2Ref.current) readout2Ref.current.textContent = `${p.speedCmS.toFixed(0)} cm/s`;
       if (readout3Ref.current) readout3Ref.current.textContent = `${lambda.toFixed(1)} cm`;
       if (readout4Ref.current) {
-        readout4Ref.current.textContent = info.isResonant
-          ? `n = ${info.harmonicIndex} (${info.nodePositionsCm.length} nút)`
-          : `${info.nodePositionsCm.length} nút`;
+        if (info.isResonant && info.harmonicIndex !== null) {
+          if (p.boundary === 'fixed-fixed') {
+            readout4Ref.current.textContent = `${info.harmonicIndex} bó (${info.harmonicIndex + 1} nút)`;
+          } else {
+            const sgkN = info.harmonicIndex - 1;
+            readout4Ref.current.textContent = `n = ${sgkN} (${info.harmonicIndex} nút)`;
+          }
+        } else {
+          readout4Ref.current.textContent = `${info.nodePositionsCm.length} nút`;
+        }
       }
     }
   }, []);
@@ -380,7 +403,7 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
         <div
           role="tablist"
           aria-label="Chế độ sóng"
-          className="flex items-center gap-0.5 p-0.5 bg-[var(--bg-subtle)] border border-[var(--hairline)] rounded-[3px] shrink-0"
+          className="flex items-center gap-0.5 p-0.5 bg-[var(--tab-rail)] border border-[var(--hairline)] rounded-[3px] shrink-0"
         >
           {(
             [
@@ -399,7 +422,7 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
                 onClick={() => setSubMode(tab.id)}
                 className={`h-7 flex-1 px-1 text-[11px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
                   selected
-                    ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                    ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                     : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
                 }`}
               >
@@ -571,7 +594,7 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
               <div
                 role="radiogroup"
                 aria-label="Điều kiện biên"
-                className="grid grid-cols-2 gap-0.5 p-0.5 bg-[var(--bg-subtle)] border border-[var(--hairline)] rounded-[3px]"
+                className="grid grid-cols-2 gap-0.5 p-0.5 bg-[var(--tab-rail)] border border-[var(--hairline)] rounded-[3px]"
               >
                 <button
                   type="button"
@@ -580,7 +603,7 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
                   onClick={() => handleBoundaryChange('fixed-fixed')}
                   className={`h-7 px-1 text-[11.5px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
                     boundary === 'fixed-fixed'
-                      ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                      ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                       : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
                   }`}
                 >
@@ -593,7 +616,7 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
                   onClick={() => handleBoundaryChange('fixed-free')}
                   className={`h-7 px-1 text-[11.5px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
                     boundary === 'fixed-free'
-                      ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                      ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                       : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
                   }`}
                 >
@@ -614,29 +637,36 @@ export function WavesLab({ isPanelOpen }: WavesLabProps) {
                 onChange={setStandFreq}
               />
 
-              {/* Prominent 1-click harmonic snap buttons n = 1, 2, 3, 4, 6, 8 */}
+              {/* 1-click SGK KNTT harmonic snap buttons: bó sóng (2 đầu cố định) / số nút (1 đầu tự do) */}
               <div
                 role="group"
-                aria-label="Chọn bậc sóng dừng"
+                aria-label={
+                  boundary === 'fixed-fixed' ? 'Chọn số bó sóng' : 'Chọn số nút sóng'
+                }
                 className="grid grid-cols-3 gap-1"
               >
-                {HARMONICS.map((n) => {
-                  const isActive = activeHarmonic === n;
+                {(boundary === 'fixed-fixed'
+                  ? FIXED_FIXED_PRESETS
+                  : FIXED_FREE_PRESETS
+                ).map((preset) => {
+                  const isActive = activeHarmonic === preset.harmonic;
                   return (
                     <button
-                      key={n}
+                      key={`${boundary}-${preset.harmonic}`}
                       type="button"
                       aria-pressed={isActive}
                       onClick={() =>
-                        setStandFreq(standingHarmonicFrequency(n, boundary))
+                        setStandFreq(
+                          standingHarmonicFrequency(preset.harmonic, boundary)
+                        )
                       }
-                      className={`h-7 font-mono-tabular text-[11.5px] font-medium rounded-lg border transition-all duration-150 active:scale-[0.97] cursor-pointer ${
+                      className={`h-7 px-1 text-[11.5px] font-medium rounded-lg border whitespace-nowrap transition-all duration-150 active:scale-[0.97] cursor-pointer ${
                         isActive
-                          ? 'bg-[var(--phys-blue)] text-white border-[var(--phys-blue)]'
+                          ? 'bg-[var(--btn-accent-bg)] text-white border-[var(--btn-accent-bg)] font-semibold'
                           : 'bg-[var(--bg-subtle)] text-[var(--ink-primary)] border-[var(--hairline-strong)] hover:bg-[var(--bg-app)]'
                       }`}
                     >
-                      n = {n}
+                      {preset.label}
                     </button>
                   );
                 })}

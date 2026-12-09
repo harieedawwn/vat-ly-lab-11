@@ -87,6 +87,7 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
   const analyserBufRef = useRef<Float32Array<ArrayBuffer>>(
     new Float32Array(new ArrayBuffer(8192 * 4))
   );
+  const freqChangedAtRef = useRef(0);
   const canvasSizeRef = useRef<CanvasSize>({ width: 0, height: 0, dpr: 1 });
 
   const stateRef = useRef({
@@ -161,6 +162,9 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
 
       if (s.subMode === 'oscilloscope') {
         const live = audio.readTimeDomainSamples(analyserBufRef.current);
+        // Use exact triggered analytical wave immediately after a note/frequency switch while
+        // the Web Audio analyser window settles (~240 ms) so the CRT trace snaps on frame 0.
+        const analyserSettled = performance.now() - freqChangedAtRef.current > 240;
         renderOscilloscopeScene(ctx, size, {
           t: timeRef.current,
           frequencyHz: s.oscFreq,
@@ -174,7 +178,8 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
           isAudioActive: s.isAudioActive,
           isHoveringFork: isHoveringForkRef.current,
           showForkHint: !hasStruckForkRef.current,
-          liveSamples: live.hasLiveSignal ? analyserBufRef.current : null,
+          liveSamples:
+            live.hasLiveSignal && analyserSettled ? analyserBufRef.current : null,
           liveSampleRate: live.sampleRate,
           liveSignalScaleVolts: 1,
           isDark: s.isDark,
@@ -266,11 +271,16 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
   const handleSelectNote = (item: TuningForkNote) => {
     setActiveNote(item.note);
     setOscFreq(item.frequencyHz);
-    strikeEnergyRef.current = 1.0;
+    stateRef.current.activeNote = item.note;
+    stateRef.current.oscFreq = item.frequencyHz;
+    freqChangedAtRef.current = performance.now();
+    strikeEnergyRef.current = 0.85;
     hasStruckForkRef.current = true;
     if (audio.isAudioEnabled && !audio.isMuted) {
       audio.triggerForkStrike(item.frequencyHz, 0.24, 0.13);
     }
+    requestRender();
+    updateReadoutDom();
   };
 
   const handleStrikeFork = () => {
@@ -497,7 +507,7 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
         <div
           role="tablist"
           aria-label="Chế độ âm học"
-          className="grid grid-cols-2 gap-0.5 p-0.5 bg-[var(--bg-subtle)] border border-[var(--hairline)] rounded-[3px] shrink-0"
+          className="grid grid-cols-2 gap-0.5 p-0.5 bg-[var(--tab-rail)] border border-[var(--hairline)] rounded-[3px] shrink-0"
         >
           <button
             type="button"
@@ -509,7 +519,7 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
             }}
             className={`h-7 px-1 text-[11.5px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
               subMode === 'oscilloscope'
-                ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
             }`}
           >
@@ -525,7 +535,7 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
             }}
             className={`h-7 px-1 text-[11.5px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
               subMode === 'sound-speed'
-                ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
             }`}
           >
@@ -542,7 +552,7 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
                 onClick={handleToggleAudioPower}
                 className={`h-8 px-2 text-[12px] font-medium rounded-[3px] border whitespace-nowrap transition-colors cursor-pointer ${
                   isSoundPlayingNow
-                    ? 'bg-[var(--ink-primary)] text-[var(--bg-panel)] border-[var(--ink-primary)]'
+                    ? 'bg-[var(--btn-dark-bg)] text-[var(--btn-dark-text)] border-[var(--btn-dark-bg)] font-semibold'
                     : 'bg-[var(--bg-subtle)] text-[var(--ink-primary)] border-[var(--hairline-strong)] hover:bg-[var(--bg-app)]'
                 }`}
               >
@@ -578,7 +588,7 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
                       onClick={() => handleSelectNote(item)}
                       className={`h-7 px-0.5 text-[10.5px] font-medium rounded-[3px] border whitespace-nowrap transition-colors cursor-pointer ${
                         selected
-                          ? 'bg-[var(--ink-primary)] text-[var(--bg-panel)] border-[var(--ink-primary)]'
+                          ? 'bg-[var(--btn-dark-bg)] text-[var(--btn-dark-text)] border-[var(--btn-dark-bg)] font-semibold'
                           : 'bg-[var(--bg-subtle)] text-[var(--ink-primary)] border-[var(--hairline-strong)] hover:bg-[var(--bg-app)]'
                       }`}
                     >
@@ -600,6 +610,11 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
               onChange={(val) => {
                 setActiveNote(null);
                 setOscFreq(val);
+                stateRef.current.activeNote = null;
+                stateRef.current.oscFreq = val;
+                freqChangedAtRef.current = performance.now();
+                requestRender();
+                updateReadoutDom();
               }}
             />
 
@@ -695,7 +710,7 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
               onClick={handleToggleAudioPower}
               className={`h-8 w-full px-2 text-[12px] font-medium rounded-[3px] border whitespace-nowrap transition-colors cursor-pointer shrink-0 ${
                 isSoundPlayingNow
-                  ? 'bg-[var(--ink-primary)] text-[var(--bg-panel)] border-[var(--ink-primary)]'
+                  ? 'bg-[var(--btn-dark-bg)] text-[var(--btn-dark-text)] border-[var(--btn-dark-bg)] font-semibold'
                   : 'bg-[var(--phys-blue)] text-white border-[var(--phys-blue)]'
               }`}
             >
@@ -780,11 +795,26 @@ export function AcousticsLab({ isPanelOpen }: AcousticsLabProps) {
                 </span>
               </div>
 
-              <div className="flex items-baseline justify-between px-2.5 py-1.5 bg-[var(--bg-panel)]">
-                <span className="font-semibold text-[var(--ink-primary)]">v đo</span>
-                <span className="font-mono-tabular font-semibold text-[var(--phys-green)]">
-                  {measurement ? `${measurement.speedMs.toFixed(1)} m/s` : '—'}
-                </span>
+              <div className="px-2.5 py-1.5 bg-[var(--bg-panel)]">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="font-semibold text-[var(--ink-primary)]">v đo</span>
+                  <span
+                    className={`font-mono-tabular font-semibold ${
+                      measurement &&
+                      (measurement.speedMs < 300 || measurement.speedMs > 380)
+                        ? 'text-[var(--phys-amber)]'
+                        : 'text-[var(--phys-green)]'
+                    }`}
+                  >
+                    {measurement ? `${measurement.speedMs.toFixed(1)} m/s` : '—'}
+                  </span>
+                </div>
+                {measurement &&
+                  (measurement.speedMs < 300 || measurement.speedMs > 380) && (
+                    <div className="mt-1 text-[10.5px] font-medium text-[var(--phys-amber)] leading-tight">
+                      Chưa đúng đỉnh cộng hưởng
+                    </div>
+                  )}
               </div>
             </div>
           </>

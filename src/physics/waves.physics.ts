@@ -1,8 +1,8 @@
 export const TWO_PI = Math.PI * 2;
 export const STANDING_STRING_LENGTH_CM = 100;
 export const STANDING_WAVE_SPEED_CMS = 600;
-export const STANDING_BLUR_START_HZ = 3.5;
-export const STANDING_BLUR_FULL_HZ = 12.0;
+export const STANDING_BLUR_START_HZ = 6.5;
+export const STANDING_BLUR_FULL_HZ = 18.0;
 
 export type BoundaryType = 'fixed-fixed' | 'fixed-free';
 
@@ -185,19 +185,25 @@ export function evaluateStandingWave(
 ): StandingWaveSample {
   const omega = TWO_PI * params.frequencyHz;
   const k = waveNumber(params.speedCmS, params.frequencyHz);
-  const deltaPhi = params.boundary === 'fixed-fixed' ? Math.PI : 0;
 
   const yInc = params.amplitudeCm * Math.sin(omega * t - k * xCm);
-  const yRef =
-    params.amplitudeCm *
-    Math.sin(omega * t + k * xCm - 2 * k * params.lengthCm + deltaPhi);
+  let yRef: number;
+  if (params.boundary === 'fixed-free') {
+    // Left end (x = 0) is firmly anchored to the vibration generator pin (node at x = 0 for every f);
+    // at resonance f = (2n + 1)v/(4L), k*L = (2n + 1)pi/2 yields an exact free antinode at x = L.
+    yRef = -params.amplitudeCm * Math.sin(omega * t + k * xCm);
+  } else {
+    yRef =
+      params.amplitudeCm *
+      Math.sin(omega * t + k * xCm - 2 * k * params.lengthCm + Math.PI);
+  }
   const yTotal = yInc + yRef;
 
   return { yInc, yRef, yTotal };
 }
 
 /**
- * Compute node and antinode positions along [0, L] from the right-boundary-referenced standing envelope.
+ * Compute node and antinode positions along [0, L].
  */
 export function analyzeStandingWave(
   params: StandingWaveParams
@@ -232,23 +238,22 @@ export function analyzeStandingWave(
       if (x < -eps) break;
       if (x <= L + eps) antinodePositionsCm.push(Math.max(0, x));
     }
+    nodePositionsCm.reverse();
+    antinodePositionsCm.reverse();
   } else {
-    // Antinodes at L - m * (lambda / 2)
+    // Referenced from the fixed driver node at x = 0:
+    // Nodes at m * (lambda / 2), Antinodes at (2m + 1) * (lambda / 4)
     for (let m = 0; ; m++) {
-      const x = L - m * halfLambda;
-      if (x < -eps) break;
-      antinodePositionsCm.push(Math.max(0, x));
+      const x = m * halfLambda;
+      if (x > L + eps) break;
+      nodePositionsCm.push(Math.min(L, x));
     }
-    // Nodes at L - (2m + 1) * (lambda / 4)
     for (let m = 0; ; m++) {
-      const x = L - (2 * m + 1) * quarterLambda;
-      if (x < -eps) break;
-      if (x <= L + eps) nodePositionsCm.push(Math.max(0, x));
+      const x = (2 * m + 1) * quarterLambda;
+      if (x > L + eps) break;
+      antinodePositionsCm.push(Math.min(L, x));
     }
   }
-
-  nodePositionsCm.reverse();
-  antinodePositionsCm.reverse();
 
   // Check proximity to an exact integer harmonic n
   let harmonicIndex: number | null = null;

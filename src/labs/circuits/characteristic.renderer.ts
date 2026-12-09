@@ -1389,14 +1389,15 @@ export function renderCharacteristicScene(
     ctx.lineWidth = 1.2;
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
-    ctx.moveTo(tcX, plotTop + 22);
+    ctx.moveTo(tcX, plotTop);
     ctx.lineTo(tcX, plotBottom);
     ctx.stroke();
     ctx.setLineDash([]);
-    drawHaloLabel(ctx, '45 °C', tcX, plotTop + 14, {
-      size: 9.8,
+    drawHaloLabel(ctx, '45 °C', tcX - 8, plotBottom - plotH * 0.42, {
+      size: 10,
       color: isDark ? '#e879f9' : '#a21caf',
       mono: true,
+      align: 'right',
       halo: theme.surface,
     });
   }

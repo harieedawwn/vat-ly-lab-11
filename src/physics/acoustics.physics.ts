@@ -1,6 +1,6 @@
 export const TWO_PI = Math.PI * 2;
 export const TRUE_SOUND_SPEED_MS = 340;
-export const TUBE_LENGTH_MM = 660;
+export const TUBE_LENGTH_MM = 650;
 export const RESONANCE_HALF_WIDTH_MM = 14;
 
 export interface TuningForkNote {

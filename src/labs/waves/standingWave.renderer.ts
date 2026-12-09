@@ -183,7 +183,7 @@ function drawStandingMotionBlur(
     const xCm = L * frac;
     const spatial = fixedFixed
       ? Math.abs(Math.sin(k * (xCm - L)))
-      : Math.abs(Math.cos(k * (xCm - L)));
+      : Math.abs(Math.sin(k * xCm));
     xs[i] = leftX + frac * spanPx;
     envPy[i] = ampPeakCm * spatial * pxPerCmY;
   }
@@ -192,7 +192,7 @@ function drawStandingMotionBlur(
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
 
-  // 1. Subtle translucent antinode swept body fill
+  // 1. Airy translucent antinode swept veil (delicate, never opaque or heavy)
   ctx.beginPath();
   for (let i = 0; i <= segments; i++) {
     const px = xs[i];
@@ -205,54 +205,51 @@ function drawStandingMotionBlur(
   }
   ctx.closePath();
   ctx.fillStyle = isDark
-    ? `rgba(226, 232, 240, ${(0.085 * blur).toFixed(4)})`
-    : `rgba(30, 58, 95, ${(0.065 * blur).toFixed(4)})`;
+    ? `rgba(226, 232, 240, ${(0.045 * blur).toFixed(4)})`
+    : `rgba(30, 58, 95, ${(0.032 * blur).toFixed(4)})`;
   ctx.fill();
 
-  // 2. Silky vertical shutter-sweep fibers across antinode interior (thinner where speed is highest)
-  const fiberStepPx = 3.2;
-  const fiberCount = Math.max(40, Math.floor(spanPx / fiberStepPx));
-  ctx.lineWidth = 1.05;
+  // 2. Delicate vertical shutter-sweep wisps across antinode interior
+  const fiberStepPx = 4.6;
+  const fiberCount = Math.max(32, Math.floor(spanPx / fiberStepPx));
+  ctx.lineWidth = 0.85;
   for (let i = 1; i < fiberCount; i++) {
     const frac = i / fiberCount;
     const xCm = L * frac;
     const spatial = fixedFixed
       ? Math.abs(Math.sin(k * (xCm - L)))
-      : Math.abs(Math.cos(k * (xCm - L)));
+      : Math.abs(Math.sin(k * xCm));
     const ePx = ampPeakCm * spatial * pxPerCmY;
-    if (ePx < 2.2) continue;
+    if (ePx < 2.5) continue;
 
     const px = leftX + frac * spanPx;
-    // Ultra-subtle live high-frequency shimmer
-    const shimmer = 0.78 + 0.22 * Math.sin(t * 74 + i * 0.65);
-    const alpha = (isDark ? 0.13 : 0.115) * blur * shimmer;
+    const shimmer = 0.82 + 0.18 * Math.sin(t * 70 + i * 0.65);
+    const alpha = (isDark ? 0.055 : 0.042) * blur * shimmer;
     ctx.strokeStyle = isDark
       ? `rgba(226, 232, 240, ${alpha.toFixed(4)})`
       : `rgba(30, 64, 115, ${alpha.toFixed(4)})`;
     ctx.beginPath();
-    ctx.moveTo(px, centerY - ePx + 1);
-    ctx.lineTo(px, centerY + ePx - 1);
+    ctx.moveTo(px, centerY - ePx + 1.5);
+    ctx.lineTo(px, centerY + ePx - 1.5);
     ctx.stroke();
   }
 
-  // 3. Uniform-phase harmonic exposure stack (N = 24):
-  // cos((m + 0.5) * pi / N) naturally clusters at turning points ±A(x) -> exact arcsine dwell density!
-  const phaseSamples = 24;
+  // 3. Uniform-phase harmonic exposure stack (N = 18): airy center, brighter turning rims
+  const phaseSamples = 18;
   for (let m = 0; m < phaseSamples; m++) {
     const theta = ((m + 0.5) / phaseSamples) * Math.PI;
-    // Slight live micro-phase drift keeps high-frequency blur visibly alive
-    const cosVal = Math.cos(theta + Math.sin(t * 88 + m * 1.37) * 0.015);
-    const edgeWeight = Math.abs(cosVal); // 1 near turning point, 0 at center
+    const cosVal = Math.cos(theta + Math.sin(t * 82 + m * 1.37) * 0.012);
+    const edgeWeight = Math.abs(cosVal);
     const sliceAlpha =
       blur *
       (isDark
-        ? 0.045 + 0.115 * edgeWeight * edgeWeight
-        : 0.042 + 0.11 * edgeWeight * edgeWeight);
+        ? 0.018 + 0.062 * edgeWeight * edgeWeight
+        : 0.016 + 0.056 * edgeWeight * edgeWeight);
 
     ctx.strokeStyle = isDark
       ? `rgba(241, 245, 249, ${sliceAlpha.toFixed(4)})`
       : `rgba(30, 58, 95, ${sliceAlpha.toFixed(4)})`;
-    ctx.lineWidth = 1.35 + edgeWeight * 0.85;
+    ctx.lineWidth = 1.05 + edgeWeight * 0.6;
 
     ctx.beginPath();
     for (let i = 0; i <= segments; i++) {
@@ -264,18 +261,17 @@ function drawStandingMotionBlur(
     ctx.stroke();
   }
 
-  // 4. Crisp turning-point caustic rims along +A(x) and -A(x) (where instantaneous velocity = 0)
+  // 4. Clean turning-point rims along +A(x) and -A(x) (where instantaneous velocity = 0)
   for (const sign of [-1, 1] as const) {
-    // Soft structural backing rim
     ctx.strokeStyle = isDark
-      ? `rgba(148, 163, 184, ${(0.42 * blur).toFixed(4)})`
-      : `rgba(29, 78, 137, ${(0.34 * blur).toFixed(4)})`;
-    ctx.lineWidth = 3.2;
+      ? `rgba(148, 163, 184, ${(0.22 * blur).toFixed(4)})`
+      : `rgba(29, 78, 137, ${(0.18 * blur).toFixed(4)})`;
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
     for (let i = 0; i <= segments; i++) {
       const microVib =
         envPy[i] > 2.5
-          ? Math.sin(t * 105 + i * 0.42 + (sign > 0 ? 0 : 1.7)) * 0.55 * blur
+          ? Math.sin(t * 96 + i * 0.42 + (sign > 0 ? 0 : 1.7)) * 0.4 * blur
           : 0;
       const py = centerY + sign * (envPy[i] + microVib);
       if (i === 0) ctx.moveTo(xs[i], py);
@@ -283,43 +279,29 @@ function drawStandingMotionBlur(
     }
     ctx.stroke();
 
-    // Razor-crisp bright turning edge (luminous silver-white in Dark Mode, deep steel-slate in Light Mode)
     ctx.strokeStyle = isDark
-      ? `rgba(248, 250, 252, ${(0.88 * blur).toFixed(4)})`
-      : `rgba(15, 23, 42, ${(0.76 * blur).toFixed(4)})`;
-    ctx.lineWidth = 1.65;
+      ? `rgba(248, 250, 252, ${(0.72 * blur).toFixed(4)})`
+      : `rgba(15, 23, 42, ${(0.62 * blur).toFixed(4)})`;
+    ctx.lineWidth = 1.45;
     ctx.beginPath();
     for (let i = 0; i <= segments; i++) {
       const microVib =
         envPy[i] > 2.5
-          ? Math.sin(t * 105 + i * 0.42 + (sign > 0 ? 0 : 1.7)) * 0.55 * blur
+          ? Math.sin(t * 96 + i * 0.42 + (sign > 0 ? 0 : 1.7)) * 0.4 * blur
           : 0;
       const py = centerY + sign * (envPy[i] + microVib);
       if (i === 0) ctx.moveTo(xs[i], py);
       else ctx.lineTo(xs[i], py);
     }
     ctx.stroke();
-
-    // Fine metallic specular glint right inside the rim on Light Mode
-    if (!isDark) {
-      ctx.strokeStyle = `rgba(96, 165, 250, ${(0.32 * blur).toFixed(4)})`;
-      ctx.lineWidth = 0.9;
-      ctx.beginPath();
-      for (let i = 0; i <= segments; i++) {
-        const py = centerY + sign * Math.max(0, envPy[i] - 1.2);
-        if (i === 0) ctx.moveTo(xs[i], py);
-        else ctx.lineTo(xs[i], py);
-      }
-      ctx.stroke();
-    }
   }
 
-  // 5. Crisp pinched-waist reinforcement at nodes (where string remains stationary & solid)
+  // 5. Crisp stationary waist at nodes
   for (let i = 1; i < segments; i++) {
     if (envPy[i] <= 2.4 && envPy[i] <= envPy[i - 1] && envPy[i] <= envPy[i + 1]) {
       ctx.fillStyle = isDark ? '#f8fafc' : theme.ink;
       ctx.beginPath();
-      ctx.arc(xs[i], centerY, 2.3 * blur, 0, Math.PI * 2);
+      ctx.arc(xs[i], centerY, 2.1 * blur, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -399,7 +381,7 @@ export function renderStandingScene(
         const spatialFactor =
           params.boundary === 'fixed-fixed'
             ? Math.abs(Math.sin(k * (xCm - L)))
-            : Math.abs(Math.cos(k * (xCm - L)));
+            : Math.abs(Math.sin(k * xCm));
         const envCm = 2 * params.amplitudeCm * spatialFactor;
         const px = mapCordX(xCm);
         const py = yToPy(sign * envCm);

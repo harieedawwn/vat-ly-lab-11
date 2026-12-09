@@ -48,6 +48,10 @@ export function getTubeHitGeometry(size: CanvasSize): TubeHitGeometry {
   const tubeH = Math.max(240, stageBottom - stageTop);
   const tubeTopY = stageTop;
   const tubeBottomY = tubeTopY + tubeH;
+  // Reserve 24px inside the upper rim of the glass cylinder so the 18px plunger + eyelet
+  // stay completely inside the tube and never collide with the overhead pulley at 650 mm.
+  const scaleTopY = tubeTopY + 24;
+  const scaleH = Math.max(200, tubeBottomY - scaleTopY);
 
   const centerX = width * 0.45;
   const tubeW = 78;
@@ -56,12 +60,12 @@ export function getTubeHitGeometry(size: CanvasSize): TubeHitGeometry {
 
   const mmToY = (mm: number) =>
     tubeBottomY -
-    (Math.max(0, Math.min(TUBE_LENGTH_MM, mm)) / TUBE_LENGTH_MM) * tubeH;
+    (Math.max(0, Math.min(TUBE_LENGTH_MM, mm)) / TUBE_LENGTH_MM) * scaleH;
   const yToMm = (py: number) =>
     Math.round(
       Math.max(
         0,
-        Math.min(TUBE_LENGTH_MM, ((tubeBottomY - py) / tubeH) * TUBE_LENGTH_MM)
+        Math.min(TUBE_LENGTH_MM, ((tubeBottomY - py) / scaleH) * TUBE_LENGTH_MM)
       )
     );
 
@@ -417,7 +421,7 @@ export function renderResonanceTubeScene(
   const acoustics = evaluateTubeAcoustics(state.pistonMm, state.frequencyHz);
   const isAtResonance = acoustics.activeResonanceOrder !== null;
 
-  // 1. Finely Etched Brushed-Metal Millimeter Scale (0 - 660 mm) on left of tube
+  // 1. Finely Etched Brushed-Metal Millimeter Scale (0 - 650 mm) on left of tube
   const rulerRight = tubeLeft - 24;
   const rulerW = 46;
   ctx.save();

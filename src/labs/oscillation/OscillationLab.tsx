@@ -791,6 +791,24 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
     updateReadoutDom();
   };
 
+  // Clear old harmonic history when ω changes so x(t), v(t), a(t) redraw smoothly without a kink
+  const handleOmegaChange = (nextOmega: number) => {
+    setOmega(nextOmega);
+    harmonicParamsRef.current = { ...harmonicParamsRef.current, omega: nextOmega };
+    const curr = harmonicStateRef.current;
+    const s1 = evaluateHarmonic(curr, harmonicParamsRef.current);
+    const s2 = evaluateHarmonic(
+      curr,
+      harmonicParamsRef.current,
+      harmonicParamsRef.current.deltaPhi
+    );
+    harmonicHistoryRef.current = [
+      { t: s1.t, x: s1.x, v: s1.v, a: s1.a, x2: s2.x },
+    ];
+    requestRender();
+    updateReadoutDom();
+  };
+
   // Update initial release angle immediately when α₀ slider changes
   const handlePendulumAngleChange = (nextDeg: number) => {
     pendulumReleaseSignRef.current = 1;
@@ -942,7 +960,7 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
         <div
           role="tablist"
           aria-label="Chế độ mô phỏng"
-          className="flex items-center gap-0.5 p-0.5 bg-[var(--bg-subtle)] border border-[var(--hairline)] rounded-[3px] shrink-0"
+          className="flex items-center gap-0.5 p-0.5 bg-[var(--tab-rail)] border border-[var(--hairline)] rounded-[3px] shrink-0"
         >
           <button
             type="button"
@@ -951,7 +969,7 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
             onClick={() => handleMainModeChange('harmonic')}
             className={`h-7 px-2 shrink-0 text-[11.5px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
               mainMode === 'harmonic'
-                ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
             }`}
           >
@@ -964,7 +982,7 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
             onClick={() => handleMainModeChange('pendulum')}
             className={`h-7 flex-1 min-w-0 px-1.5 text-[11.5px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
               mainMode === 'pendulum'
-                ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
             }`}
           >
@@ -977,7 +995,7 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
             onClick={() => handleMainModeChange('damped-resonance')}
             className={`h-7 px-2 shrink-0 text-[11.5px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
               mainMode === 'damped-resonance'
-                ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                 : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
             }`}
           >
@@ -995,7 +1013,7 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
                   <button
                     key={preset.label}
                     type="button"
-                    onClick={() => setOmega(preset.value)}
+                    onClick={() => handleOmegaChange(preset.value)}
                     className={`h-7 px-1 text-[10.5px] font-medium rounded-[3px] border whitespace-nowrap transition-colors cursor-pointer ${
                       active
                         ? 'bg-[var(--phys-blue)] text-white border-[var(--phys-blue)]'
@@ -1028,7 +1046,7 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
                 step={0.1}
                 unit="rad/s"
                 formatValue={(v) => v.toFixed(1)}
-                onChange={setOmega}
+                onChange={handleOmegaChange}
               />
               <Slider
                 label="Pha ban đầu φ"
@@ -1209,7 +1227,7 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
             <div
               role="tablist"
               aria-label="Phân loại dao động"
-              className="grid grid-cols-2 p-0.5 bg-[var(--bg-subtle)] border border-[var(--hairline)] rounded-[3px] shrink-0"
+              className="grid grid-cols-2 p-0.5 bg-[var(--tab-rail)] border border-[var(--hairline)] rounded-[3px] shrink-0"
             >
               <button
                 type="button"
@@ -1218,7 +1236,7 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
                 onClick={() => handleDampedSubModeChange('damped')}
                 className={`h-7 text-[12px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
                   dampedSubMode === 'damped'
-                    ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                    ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                     : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
                 }`}
               >
@@ -1231,7 +1249,7 @@ export function OscillationLab({ isPanelOpen }: OscillationLabProps) {
                 onClick={() => handleDampedSubModeChange('resonance')}
                 className={`h-7 text-[12px] font-medium rounded-[2px] whitespace-nowrap transition-colors cursor-pointer ${
                   dampedSubMode === 'resonance'
-                    ? 'bg-[var(--bg-panel)] text-[var(--ink-primary)] border border-[var(--hairline-strong)]'
+                    ? 'bg-[var(--tab-active-bg)] text-[var(--ink-primary)] font-semibold border border-[var(--tab-active-border)] shadow-xs'
                     : 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] border border-transparent'
                 }`}
               >

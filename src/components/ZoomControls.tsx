@@ -19,11 +19,7 @@ export function ZoomControls({ camera, className = '' }: ZoomControlsProps) {
     <div
       role="group"
       aria-label="Phóng to thu nhỏ sân khấu"
-      className={`inline-flex items-center h-9 px-1 gap-0.5 rounded-full bg-[var(--bg-panel)] border border-[var(--hairline)] shadow-[var(--shadow-float)] transition-all duration-200 ${
-        isDefault
-          ? 'opacity-65 hover:opacity-100 focus-within:opacity-100'
-          : 'opacity-100 border-[var(--hairline-strong)]'
-      } ${className}`}
+      className={`inline-flex items-center h-9 px-1 gap-0.5 rounded-full bg-[var(--bg-panel)] border border-[var(--hairline-strong)] shadow-[var(--shadow-float)] transition-all duration-200 ${className}`}
     >
       <button
         type="button"
@@ -43,7 +39,7 @@ export function ZoomControls({ camera, className = '' }: ZoomControlsProps) {
         title="Đặt lại 100%"
         className={`min-w-[44px] h-7 px-1.5 flex items-center justify-center rounded-full font-mono-tabular text-[11.5px] font-semibold transition-all duration-150 active:scale-[0.95] cursor-pointer ${
           isDefault
-            ? 'text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
+            ? 'text-[var(--ink-primary)] hover:bg-[var(--bg-subtle)]'
             : 'text-[var(--phys-blue)] bg-[var(--bg-subtle)]'
         }`}
       >

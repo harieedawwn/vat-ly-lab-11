@@ -69,7 +69,7 @@ export function Slider({
   };
 
   return (
-    <div className="flex flex-col gap-1 min-w-0">
+    <div className={`flex flex-col gap-1 min-w-0 transition-opacity duration-150 ${disabled ? 'opacity-50 select-none' : ''}`}>
       <div className="flex items-center justify-between gap-2 min-w-0">
         <label
           htmlFor={id}

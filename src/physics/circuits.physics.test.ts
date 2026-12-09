@@ -73,6 +73,14 @@ describe('circuits.physics', () => {
 
     // Fewer than 2 points returns null
     assert.equal(computeBatteryOls([pts[0]]), null);
+
+    // Points with current spread < 0.02 A (same rheostat setting or open switch) return null
+    const flatCurrentPts: RecordedPoint[] = [
+      { id: 1, iA: 0.250, uV: 1.418 },
+      { id: 2, iA: 0.254, uV: 1.425 },
+      { id: 3, iA: 0.249, uV: 1.412 },
+    ];
+    assert.equal(computeBatteryOls(flatCurrentPts), null);
   });
 
   it('produces bounded Gaussian instrument noise via Box-Muller', () => {

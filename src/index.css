@@ -11,6 +11,15 @@
   --hairline: #e2e8f0;
   --hairline-strong: #cbd5e1;
 
+  --tab-rail: #e9edf3;
+  --tab-active-bg: #ffffff;
+  --tab-active-border: #cbd5e1;
+
+  --btn-dark-bg: #111827;
+  --btn-dark-text: #ffffff;
+  --btn-accent-bg: #1d6fd8;
+  --btn-accent-text: #ffffff;
+
   --brand-school: #c81e1e;
 
   --phys-blue: #1d6fd8;
@@ -29,11 +38,20 @@
   --bg-app: #0d1015;
   --bg-canvas: #131720;
   --bg-panel: #191e29;
-  --bg-subtle: #222938;
-  --ink-primary: #f1f5f9;
-  --ink-muted: #94a3b8;
-  --hairline: #283142;
-  --hairline-strong: #374357;
+  --bg-subtle: #222a3a;
+  --ink-primary: #f8fafc;
+  --ink-muted: #cbd5e1;
+  --hairline: #2a3346;
+  --hairline-strong: #3e4b64;
+
+  --tab-rail: #10141d;
+  --tab-active-bg: #2a354a;
+  --tab-active-border: #4b5a75;
+
+  --btn-dark-bg: #f8fafc;
+  --btn-dark-text: #0f172a;
+  --btn-accent-bg: #2563eb;
+  --btn-accent-text: #ffffff;
 
   --brand-school: #f87171;
 
