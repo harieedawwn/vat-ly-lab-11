@@ -229,3 +229,39 @@ input[type="range"].sci-slider:hover::-moz-range-thumb {
   transform: scale(1.12);
   background-color: var(--phys-blue);
 }
+
+/* Flat stage: container and canvas share one colour; no browser touch gestures on the stage */
+canvas.touch-none {
+  background-color: var(--bg-canvas);
+  touch-action: none;
+}
+
+/* Slightly slimmer playback bar on short viewports (phone landscape) */
+@media (max-height: 500px) {
+  .playback-bar {
+    height: 40px;
+    padding-left: 4px;
+    padding-right: 4px;
+    border-radius: 14px;
+  }
+
+  .playback-primary {
+    min-height: 32px;
+    height: 32px;
+    padding-left: 11px;
+    padding-right: 12px;
+    font-size: 12px;
+  }
+
+  .playback-btn {
+    min-height: 32px;
+    height: 32px;
+    padding-left: 8px;
+    padding-right: 8px;
+    font-size: 11.5px;
+  }
+
+  .playback-label {
+    display: none;
+  }
+}

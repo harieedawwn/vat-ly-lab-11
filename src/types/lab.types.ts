@@ -48,5 +48,7 @@ export interface CameraControls {
   zoomOut: () => void;
   resetZoom: () => void;
   setScale: (scale: number) => void;
+  /** True when the camera equals the auto-fit default (shows as 'reset' state). */
+  isDefault?: boolean;
 }
 

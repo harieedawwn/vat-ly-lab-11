@@ -61,7 +61,7 @@ describe('materials.ts', () => {
     assert.equal(dark.stageBg, '#131720');
   });
 
-  it('clearCleanStage fills stageBg plus subtle corner vignette without drawing any grid strokes', () => {
+  it('clearCleanStage fills a flat stageBg only (no vignette, no grid strokes)', () => {
     const fills: Array<{ style: unknown; x: number; y: number; w: number; h: number }> = [];
     const strokes: number[] = [];
     const stops: Array<[number, string]> = [];
@@ -88,10 +88,10 @@ describe('materials.ts', () => {
 
     clearCleanStage(mockCtx, 800, 600, true);
     assert.equal(strokes.length, 0, 'Clean stage must not stroke checkered grid lines');
-    assert.equal(fills.length, 2, 'Should fill stageBg and corner vignette');
+    assert.equal(fills.length, 1, 'Should fill only the flat stageBg');
     assert.equal(fills[0].style, '#131720');
     assert.equal(fills[0].w, 800);
     assert.equal(fills[0].h, 600);
-    assert.equal(stops.length, 2);
+    assert.equal(stops.length, 0, 'No vignette gradient');
   });
 });

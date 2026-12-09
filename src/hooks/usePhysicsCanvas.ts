@@ -4,6 +4,7 @@ import type { CameraControls, CanvasSize, PlaybackControls } from '../types/lab.
 import {
   DEFAULT_CAMERA,
   clampCameraOffset,
+  computeDefaultCamera,
   clientToStage as convertClientToStage,
   clientToWorld as convertClientToWorld,
   panCamera,
@@ -19,6 +20,7 @@ const READOUT_INTERVAL_MS = 80; // ~12.5 Hz throttled UI numeric update
 const STEP_ONCE_SUBSTEPS = 3; // 0.025 s per manual step click
 const DEFAULT_SPEED_PRESETS = [0.25, 0.5, 1];
 const PAN_THRESHOLD_PX = 3;
+const TOUCH_PAN_THRESHOLD_PX = 6;
 
 interface UsePhysicsCanvasOptions {
   step: (dt: number) => void;
@@ -36,6 +38,7 @@ interface ActivePanState {
   lastStage: Point2D;
   moved: boolean;
   capturedByPan: boolean;
+  threshold: number;
 }
 
 function isRotatedLandscapeActive(): boolean {
@@ -69,6 +72,11 @@ export function usePhysicsCanvas({
   const isPlayingRef = useRef(initialPlaying);
   const speedMultiplierRef = useRef(initialSpeed);
   const cameraRef = useRef<CameraState>(DEFAULT_CAMERA);
+  // Auto-fit camera for the current stage size, and whether the user moved away from it.
+  const defaultCameraRef = useRef<CameraState>(DEFAULT_CAMERA);
+  const cameraCustomRef = useRef(false);
+  // Pointers the lab explicitly claimed (setPointerCapture) => never hijack them for panning.
+  const claimedPointersRef = useRef<Set<number>>(new Set());
   const dirtyRef = useRef(true);
   const sizeRef = useRef<CanvasSize>({ width: 0, height: 0, dpr: 1 });
   const accumulatorRef = useRef(0);
@@ -105,7 +113,8 @@ export function usePhysicsCanvas({
   }, []);
 
   const applyCamera = useCallback(
-    (next: CameraState) => {
+    (next: CameraState, custom = true) => {
+      cameraCustomRef.current = custom;
       cameraRef.current = next;
       setCameraState((prev) =>
         Math.abs(prev.scale - next.scale) < 1e-4 &&
@@ -182,9 +191,14 @@ export function usePhysicsCanvas({
       canvas.style.height = `${h}px`;
 
       sizeRef.current = { width: w, height: h, dpr };
-      const clamped = clampCameraOffset(cameraRef.current, w, h);
-      cameraRef.current = clamped;
-      setCameraState(clamped);
+      const fit = computeDefaultCamera(w, h);
+      defaultCameraRef.current = fit;
+      // Re-fit on open / resize / rotation unless the user already zoomed or panned.
+      const next = cameraCustomRef.current
+        ? clampCameraOffset(cameraRef.current, w, h)
+        : fit;
+      cameraRef.current = next;
+      setCameraState(next);
       drawNow();
     };
 
@@ -218,6 +232,30 @@ export function usePhysicsCanvas({
     };
   }, [drawNow]);
 
+  // Touch handling + flat background on container/canvas; track lab-claimed pointers
+  useEffect(() => {
+    const container = containerRef.current;
+    const canvas = canvasRef.current;
+    if (!container || !canvas) return;
+
+    container.style.touchAction = 'none';
+    canvas.style.touchAction = 'none';
+    container.style.backgroundColor = 'var(--bg-canvas)';
+    canvas.style.backgroundColor = 'var(--bg-canvas)';
+
+    const claimed = claimedPointersRef.current;
+    const nativeSet = canvas.setPointerCapture.bind(canvas);
+    canvas.setPointerCapture = (pointerId: number) => {
+      claimed.add(pointerId);
+      nativeSet(pointerId);
+    };
+
+    return () => {
+      Reflect.deleteProperty(canvas, 'setPointerCapture');
+      claimed.clear();
+    };
+  }, []);
+
   // Camera wheel zoom, desktop pan (background / Space / middle-mouse), and 2-finger pinch+pan
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -241,6 +279,7 @@ export function usePhysicsCanvas({
     const handleWindowBlur = () => {
       spacePressedRef.current = false;
       activeTouchesRef.current.clear();
+      claimedPointersRef.current.clear();
       panStateRef.current = null;
     };
 
@@ -284,9 +323,11 @@ export function usePhysicsCanvas({
           lastStage: pt,
           moved: true,
           capturedByPan: true,
+          threshold: PAN_THRESHOLD_PX,
         };
         try {
-          canvas.setPointerCapture(e.pointerId);
+          // Native capture (own pan): must not be recorded as a lab claim.
+          HTMLElement.prototype.setPointerCapture.call(canvas, e.pointerId);
         } catch {
           // Ignore synthetic pointer capture failures
         }
@@ -303,22 +344,15 @@ export function usePhysicsCanvas({
     };
 
     // Bubble-phase on window (runs AFTER React's onPointerDown on <canvas>):
-    // If zoomed in (> 1.02) and the lab did NOT claim the pointer (via setPointerCapture),
-    // allow smooth left-drag background panning.
+    // if the lab did NOT claim the pointer (no setPointerCapture => not on an
+    // interactive object), a 1-finger / left-mouse drag on empty stage pans at any zoom.
     const handleWindowPointerDownBubble = (e: PointerEvent) => {
       if (e.target !== canvas) return;
-      if (e.pointerType === 'touch') return;
-      if (e.button !== 0) return;
+      const isTouch = e.pointerType === 'touch';
+      if (!isTouch && e.button !== 0) return;
       if (panStateRef.current) return;
-      if (cameraRef.current.scale <= 1.02) return;
-
-      let claimedByLab = false;
-      try {
-        claimedByLab = canvas.hasPointerCapture(e.pointerId);
-      } catch {
-        claimedByLab = false;
-      }
-      if (claimedByLab) return;
+      if (isTouch && activeTouchesRef.current.size >= 2) return;
+      if (claimedPointersRef.current.has(e.pointerId)) return;
 
       const pt = clientToStage(e.clientX, e.clientY);
       panStateRef.current = {
@@ -327,6 +361,7 @@ export function usePhysicsCanvas({
         lastStage: pt,
         moved: false,
         capturedByPan: false,
+        threshold: isTouch ? TOUCH_PAN_THRESHOLD_PX : PAN_THRESHOLD_PX,
       };
     };
 
@@ -354,10 +389,10 @@ export function usePhysicsCanvas({
           );
           activeTouchesRef.current.set(e.pointerId, nextPt);
           applyCamera(nextCamera);
-        } else {
-          activeTouchesRef.current.set(e.pointerId, nextPt);
+          return;
         }
-        return;
+        // Single finger: fall through to background pan
+        activeTouchesRef.current.set(e.pointerId, nextPt);
       }
 
       const pan = panStateRef.current;
@@ -365,13 +400,7 @@ export function usePhysicsCanvas({
 
       // Safety check: if a lab claimed the pointer before threshold, cancel background pan
       if (!pan.capturedByPan) {
-        let claimedByLab = false;
-        try {
-          claimedByLab = canvas.hasPointerCapture(e.pointerId);
-        } catch {
-          claimedByLab = false;
-        }
-        if (claimedByLab) {
+        if (claimedPointersRef.current.has(e.pointerId)) {
           panStateRef.current = null;
           return;
         }
@@ -381,7 +410,7 @@ export function usePhysicsCanvas({
       if (!pan.moved) {
         if (
           Math.hypot(nextPt.x - pan.startStage.x, nextPt.y - pan.startStage.y) <
-          PAN_THRESHOLD_PX
+          pan.threshold
         ) {
           return;
         }
@@ -403,6 +432,7 @@ export function usePhysicsCanvas({
     };
 
     const handleWindowPointerEnd = (e: PointerEvent) => {
+      claimedPointersRef.current.delete(e.pointerId);
       if (e.pointerType === 'touch') {
         activeTouchesRef.current.delete(e.pointerId);
       }
@@ -533,8 +563,8 @@ export function usePhysicsCanvas({
     (targetScale: number) => {
       const size = sizeRef.current;
       if (size.width <= 0 || size.height <= 0) return;
-      if (Math.abs(targetScale - 1) < 0.01) {
-        applyCamera(DEFAULT_CAMERA);
+      if (Math.abs(targetScale - defaultCameraRef.current.scale) < 0.01) {
+        applyCamera(defaultCameraRef.current, false);
         return;
       }
       const next = zoomCameraAtPoint(
@@ -563,7 +593,7 @@ export function usePhysicsCanvas({
   }, [setScale]);
 
   const resetZoom = useCallback(() => {
-    applyCamera(DEFAULT_CAMERA);
+    applyCamera(defaultCameraRef.current, false);
   }, [applyCamera]);
 
   const playback: PlaybackControls = {
@@ -584,6 +614,10 @@ export function usePhysicsCanvas({
     zoomOut,
     resetZoom,
     setScale,
+    isDefault:
+      Math.abs(cameraState.scale - defaultCameraRef.current.scale) < 0.01 &&
+      Math.abs(cameraState.offsetX - defaultCameraRef.current.offsetX) < 1 &&
+      Math.abs(cameraState.offsetY - defaultCameraRef.current.offsetY) < 1,
   };
 
   return {

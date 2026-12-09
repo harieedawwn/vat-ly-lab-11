@@ -18,7 +18,7 @@ export interface RectLike {
   height: number;
 }
 
-export const MIN_CAMERA_SCALE = 0.75;
+export const MIN_CAMERA_SCALE = 0.55;
 export const MAX_CAMERA_SCALE = 2.5;
 
 export const DEFAULT_CAMERA: CameraState = {
@@ -26,6 +26,34 @@ export const DEFAULT_CAMERA: CameraState = {
   offsetX: 0,
   offsetY: 0,
 };
+
+export const DESKTOP_STAGE_MIN_HEIGHT = 560;
+
+/**
+ * Auto-fit camera derived from the real stage size (no per-device hardcoding).
+ * Desktop / tall stages: identity. Short stages (phone landscape): scale down a
+ * little and nudge up so the whole experiment clears the playback bar and the
+ * zoom / fullscreen buttons in the bottom corners.
+ */
+export function computeDefaultCamera(
+  stageWidth: number,
+  stageHeight: number,
+): CameraState {
+  if (
+    !(stageWidth > 0) ||
+    !(stageHeight > 0) ||
+    stageHeight >= DESKTOP_STAGE_MIN_HEIGHT
+  ) {
+    return { ...DEFAULT_CAMERA };
+  }
+  const scale = Math.max(0.72, Math.min(0.92, stageHeight / 540));
+  const t = (0.92 - scale) / (0.92 - 0.72); // 0 at 0.92 -> 1 at 0.72
+  return {
+    scale,
+    offsetX: (stageWidth * (1 - scale)) / 2,
+    offsetY: -(14 + 8 * t),
+  };
+}
 
 export function clampCameraScale(scale: number): number {
   if (!Number.isFinite(scale)) return 1;
@@ -46,10 +74,14 @@ export function clampCameraOffset(
   let offsetY = Number.isFinite(camera.offsetY) ? camera.offsetY : 0;
 
   if (scale <= 1) {
+    // Zoomed-out: content stays inside the stage, with a small slack so the
+    // auto-fit offset (slightly negative Y on short screens) is reachable.
+    const slackX = Math.min(28, stageWidth * 0.04);
+    const slackY = Math.min(28, stageHeight * 0.06);
     const maxShiftX = stageWidth * (1 - scale);
     const maxShiftY = stageHeight * (1 - scale);
-    offsetX = Math.max(0, Math.min(maxShiftX, offsetX));
-    offsetY = Math.max(0, Math.min(maxShiftY, offsetY));
+    offsetX = Math.max(-slackX, Math.min(maxShiftX + slackX, offsetX));
+    offsetY = Math.max(-slackY, Math.min(maxShiftY + slackY, offsetY));
   } else {
     const padX = Math.min(72, stageWidth * 0.08);
     const padY = Math.min(56, stageHeight * 0.08);

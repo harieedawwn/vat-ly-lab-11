@@ -87,8 +87,9 @@ export function isCanvasDarkMode(): boolean {
 }
 
 /**
- * Pure, checkered-free physics stage background with an ultra-subtle corner vignette
- * for natural studio depth behind 3D metallic/glass instruments.
+ * Flat stage background, identical to the canvas/container colour (`--bg-canvas`).
+ * No vignette or frame: the hook already paints the full canvas at the base
+ * transform, so zooming out / panning never reveals a second background tone.
  */
 export function clearCleanStage(
   ctx: CanvasRenderingContext2D,
@@ -96,25 +97,9 @@ export function clearCleanStage(
   height: number,
   isDark: boolean = isCanvasDarkMode()
 ): void {
-  const theme = getCanvasTheme(isDark);
   ctx.save();
-  ctx.fillStyle = theme.stageBg;
+  ctx.fillStyle = getCanvasTheme(isDark).stageBg;
   ctx.fillRect(0, 0, width, height);
-
-  if (width > 0 && height > 0) {
-    const cx = width * 0.5;
-    const cy = height * 0.5;
-    const outerR = Math.hypot(cx, cy);
-    const innerR = outerR * 0.54;
-    const vignette = ctx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
-    vignette.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    vignette.addColorStop(
-      1,
-      isDark ? 'rgba(0, 0, 0, 0.24)' : 'rgba(15, 23, 42, 0.04)'
-    );
-    ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, width, height);
-  }
   ctx.restore();
 }
 

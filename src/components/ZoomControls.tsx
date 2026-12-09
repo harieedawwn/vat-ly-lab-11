@@ -11,9 +11,10 @@ export function ZoomControls({ camera, className = '' }: ZoomControlsProps) {
   const { scale, offsetX, offsetY, zoomIn, zoomOut, resetZoom } = camera;
   const percent = Math.round(scale * 100);
   const isDefault =
-    Math.abs(scale - 1) < 0.01 &&
-    Math.abs(offsetX) < 1 &&
-    Math.abs(offsetY) < 1;
+    camera.isDefault ??
+    (Math.abs(scale - 1) < 0.01 &&
+      Math.abs(offsetX) < 1 &&
+      Math.abs(offsetY) < 1);
 
   return (
     <div

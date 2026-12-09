@@ -5,6 +5,7 @@ import {
   MAX_CAMERA_SCALE,
   MIN_CAMERA_SCALE,
   clampCameraScale,
+  computeDefaultCamera,
   clientToStage,
   clientToWorld,
   isCompactLandscapeHeight,
@@ -16,7 +17,7 @@ import {
 } from './camera.utils.ts';
 
 describe('camera.utils', () => {
-  it('clamps scale within [0.75, 2.5]', () => {
+  it('clamps scale within [0.55, 2.5]', () => {
     assert.equal(clampCameraScale(0.2), MIN_CAMERA_SCALE);
     assert.equal(clampCameraScale(5.0), MAX_CAMERA_SCALE);
     assert.equal(clampCameraScale(1.5), 1.5);
@@ -85,6 +86,19 @@ describe('camera.utils', () => {
     const center = clientToWorld(195, 422, rotatedRect, 800, 350, DEFAULT_CAMERA, true);
     assert.ok(Math.abs(center.x - 400) < 1e-6);
     assert.ok(Math.abs(center.y - 175) < 1e-6);
+  });
+
+  it('computeDefaultCamera: identity on tall stages, auto-fit on short stages', () => {
+    assert.deepEqual(computeDefaultCamera(1200, 700), DEFAULT_CAMERA);
+    assert.deepEqual(computeDefaultCamera(1200, 560), DEFAULT_CAMERA);
+
+    const phone = computeDefaultCamera(740, 340);
+    assert.equal(phone.scale, 0.72);
+    assert.ok(phone.offsetY <= -14 && phone.offsetY >= -22);
+
+    const mid = computeDefaultCamera(900, 480);
+    assert.ok(Math.abs(mid.scale - 480 / 540) < 1e-9);
+    assert.ok(mid.offsetY <= -14 && mid.offsetY >= -22);
   });
 
   it('detects portrait mobile and compact landscape height accurately', () => {
